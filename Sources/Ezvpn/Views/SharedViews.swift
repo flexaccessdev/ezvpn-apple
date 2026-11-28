@@ -91,8 +91,14 @@ enum AppVersion {
         return trimmed.isEmpty ? "—" : trimmed
     }
 
-    /// The single line both numbers share, e.g. "v0.0.2 (3) · core 0.0.44".
-    static var displayString: String { "\(app) · core \(core)" }
+    /// The VPN protocol the linked core speaks, read from the library itself
+    /// (so a local FFI build reports its own), e.g. "8". A client reaches a
+    /// server only when this matches the server's `ezvpn --version`
+    /// ("ezvpn 0.0.44 (protocol 8)"), whatever the two core releases are.
+    static var protocolVersion: String { String(ezvpn_protocol_version()) }
+
+    /// The single line all three share, e.g. "v0.0.2 (3) · core 0.0.44 · protocol 8".
+    static var displayString: String { "\(app) · core \(core) · protocol \(protocolVersion)" }
 }
 
 /// Version label anchored at the bottom of the home screen. Tertiary caption so
@@ -104,7 +110,7 @@ struct VersionFooter: View {
             .foregroundStyle(.tertiary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 6)
-            .accessibilityLabel(Text("App version \(AppVersion.app), ezvpn core \(AppVersion.core)"))
+            .accessibilityLabel(Text("App version \(AppVersion.app), ezvpn core \(AppVersion.core), protocol \(AppVersion.protocolVersion)"))
     }
 }
 
