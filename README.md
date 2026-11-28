@@ -85,27 +85,54 @@ Network Extension owns the `utun` interface, routing, and IP/MTU config.
 - [docs/architecture.md](docs/architecture.md) — how the app, extension, and
   Rust core fit together; logs; and operational notes.
 
-## Downloads (GitHub Releases)
+## Install and use
 
-### macOS — ready to run
+- **macOS:** download the signed, notarized `ezvpn.dmg` from the
+  [latest release](https://github.com/flexaccessdev/ezvpn-apple/releases/latest),
+  drag **ezvpn** to Applications, and approve its network extension once in
+  System Settings.
+- **iOS:** there is no App Store or TestFlight build; build and sign it under
+  your own team ([below](#ios-builds)).
 
-Download the latest `.dmg` from the
-[**Releases page**](https://github.com/flexaccessdev/ezvpn-apple/releases). It is
-a **signed, notarized, drag-to-Applications** disk image — a click-to-run
-download, **no Apple Developer account required to use it**: download the `.dmg`,
-drag **ezvpn** to Applications, launch it, and approve the network extension once
-in System Settings.
+## Using the app
 
-Each release carries its own version (`v<version>`, shown in the app's footer
-next to the core version), and installing it replaces the previous app and
-network extension.
+The user guide — install, auth keys, profiles, split DNS, the menu bar, and
+troubleshooting — is on the website:
+[flexaccess.dev/ezvpn/apple](https://flexaccess.dev/ezvpn/apple).
+
+### Server node id
+
+The app's **Server node id** is the server's endpoint ID. The server prints it
+when it starts; on a server running as a service, print it from the server key:
+
+```bash
+ezvpn show-server-id --secret-file ./vpn-server.key
+```
+
+### Connection states
+
+| Status | Meaning |
+|---|---|
+| Connecting… | Reaching the server and setting up the tunnel. |
+| Connected | The tunnel is up. |
+| Reconnecting… | The session was lost and is being re-established in place, or the server changed its network settings and the tunnel is connecting afresh. |
+| Waiting… | Queued behind another profile that is still disconnecting. |
+| Disconnecting… | Taking the tunnel down. |
+| Disconnected | Not connected. If the tunnel ended on its own, the reason is shown in red below. |
+
+## Releases
+
+### macOS DMG
 
 The DMG is produced by the **Release macOS DMG (Manual)** workflow
-(`.github/workflows/release-macos.yml`), which publishes it as a GitHub
-prerelease. See [docs/distribution-macos.md](docs/distribution-macos.md) for how
-the DMG is built (locally or in CI).
+(`.github/workflows/release-macos.yml`): a real release on `main`, a prerelease
+from any other branch. Each release carries its own version (`v<version>`,
+shown in the app's footer next to the core version), and installing it
+replaces the previous app and network extension. See
+[docs/distribution-macos.md](docs/distribution-macos.md) for how the DMG is
+built (locally or in CI).
 
-### iOS — you must build and sign it yourself
+### iOS builds
 
 There is **no ready-to-run iOS download** and no prebuilt bundle to inspect. The
 **Validate iOS (Manual)** workflow (`.github/workflows/validate-ios.yml`) only
