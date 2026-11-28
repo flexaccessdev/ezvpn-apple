@@ -100,6 +100,26 @@ The user guide — install, auth keys, profiles, split DNS, the menu bar, and
 troubleshooting — is on the website:
 [flexaccess.dev/ezvpn/apple](https://flexaccess.dev/ezvpn/apple).
 
+### Server node id
+
+The app's **Server node id** is the server's endpoint ID. The server prints it
+when it starts; on a server running as a service, print it from the server key:
+
+```bash
+ezvpn show-server-id --secret-file ./vpn-server.key
+```
+
+### Connection states
+
+| Status | Meaning |
+|---|---|
+| Connecting… | Reaching the server and setting up the tunnel. |
+| Connected | The tunnel is up. |
+| Reconnecting… | The session was lost and is being re-established in place, or the server changed its network settings and the tunnel is connecting afresh. |
+| Waiting… | Queued behind another profile that is still disconnecting. |
+| Disconnecting… | Taking the tunnel down. |
+| Disconnected | Not connected. If the tunnel ended on its own, the reason is shown in red below. |
+
 ## Releases
 
 ### macOS DMG
