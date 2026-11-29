@@ -9,8 +9,8 @@ ID + notarization (`scripts/create-archive-macos.sh`).
 
 It links `libezvpn.xcframework` (the Rust core, built from the sibling `../ezvpn`
 repo and delivered via a local Swift package) into a `NEPacketTunnelProvider`.
-The Rust side does the iroh connect + handshake + reliable QUIC stream loop; the Apple
-Network Extension owns the `utun` interface, routing, and IP/MTU config.
+The Rust core connects through iroh and carries IP packets in QUIC datagrams.
+The Apple Network Extension owns the `utun` interface, routing, and IP/MTU config.
 
 ## What this app does and does not do
 
@@ -41,7 +41,7 @@ Network Extension owns the `utun` interface, routing, and IP/MTU config.
   forwarding because iOS ignores installed DNS profiles while a VPN is active.
   The macOS build leaves the system's DNS configuration untouched.
 - ✅ Connects to an `ezvpn` server over iroh (direct or relay), handshakes,
-  and tunnels framed IP packets over a reliable QUIC stream.
+  and sends each IP packet in a QUIC datagram.
 - ✅ Underlay-bypass routing, like the desktop client's bootstrap bypass: at
   connect, the core computes every relay IP plus the server's candidate
   underlay addresses, and any **global-scope** address a routed prefix would
