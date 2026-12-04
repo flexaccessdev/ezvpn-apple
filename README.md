@@ -24,10 +24,13 @@ The Apple Network Extension owns the `utun` interface, routing, and IP/MTU confi
   access group, and the VPN protocol stores only its persistent reference. On
   macOS the app passes the key in `startTunnel(options:)`; the root system
   extension persists it in the System keychain for OS-initiated restarts.
-- ✅ **Public-key authentication.** The client authenticates with an ed25519
-  keypair in the shared FlexAccess key format (`ed25519-sec:` / `ed25519-pub:`,
-  the same one `flexaccess-keys` and flextunnel use): it signs its own endpoint
-  id, and the server accepts the handshake only if the public key is on its
+- ✅ **Mutual post-quantum authentication.** Each profile pins the fingerprint
+  (`SHA384:…`) of the server's authentication key, and the server must prove
+  that key on every connection before the client sends it anything. The client
+  then authenticates with an ML-DSA-87 keypair in the shared FlexAccess key
+  format (`mldsa87-sec:` / `mldsa87-pub:`, the same one `flexaccess-keys` and
+  flextunnel use), signing the connection's TLS session (an ML-KEM-1024 key
+  exchange); the server accepts it only if the public key is on its
   `authorized_keys_file`. Keys are generated in-app through the Rust FFI
   (`ezvpn_generate_client_key`) — never reimplemented in Swift — and live in one
   shared, named list (the *Auth Keys* screen, Keychain-backed) that profiles
@@ -100,13 +103,21 @@ The user guide — install, auth keys, profiles, split DNS, the menu bar, and
 troubleshooting — is on the website:
 [flexaccess.dev/ezvpn/apple](https://flexaccess.dev/ezvpn/apple).
 
-### Server node id
+### Server node id and key fingerprint
 
 The app's **Server node id** is the server's endpoint ID. The server prints it
 when it starts; on a server running as a service, print it from the server key:
 
 ```bash
 ezvpn show-server-id --secret-file ./vpn-server.key
+```
+
+The **Server key fingerprint** is the fingerprint of the server's
+authentication key (`[auth] auth_key_file`), which the server also logs at
+startup. Print it from that key file with:
+
+```bash
+flexaccess-keys show-auth-key --private-key-file ./vpn-server-auth.key --fingerprint
 ```
 
 ### Connection states

@@ -3,6 +3,9 @@ import XCTest
 @testable import ezvpn
 
 final class TunnelProfileFormTests: XCTestCase {
+    /// A well-formed server key fingerprint: `SHA384:` and 64 base64url chars.
+    private static let fingerprint = "SHA384:" + String(repeating: "aB3-_x9Z", count: 8)
+
     func testRequiredFieldsIgnoreSurroundingWhitespace() {
         var form = TunnelProfileForm()
         XCTAssertFalse(form.hasRequiredFields)
@@ -10,6 +13,9 @@ final class TunnelProfileFormTests: XCTestCase {
         form.name = "  Home  "
         form.serverNodeID = "\nnode-id\t"
         form.authKeyID = " key-1 "
+        XCTAssertFalse(form.hasRequiredFields)
+
+        form.serverFingerprint = " \(Self.fingerprint) "
         XCTAssertTrue(form.hasRequiredFields)
 
         form.authKeyID = " \n\t "
@@ -21,6 +27,7 @@ final class TunnelProfileFormTests: XCTestCase {
         var form = TunnelProfileForm()
         form.name = "  Office \n"
         form.serverNodeID = " node-id "
+        form.serverFingerprint = "\n\(Self.fingerprint) "
         form.authKeyID = " key-1 "
         form.relayURLs = " https://relay.one , ,\nhttps://relay.two "
         form.routes = " 10.0.0.0/8,192.168.0.0/16 "
@@ -32,6 +39,7 @@ final class TunnelProfileFormTests: XCTestCase {
         XCTAssertEqual(profile.id, id)
         XCTAssertEqual(profile.name, "Office")
         XCTAssertEqual(profile.serverNodeID, "node-id")
+        XCTAssertEqual(profile.serverFingerprint, Self.fingerprint)
         XCTAssertEqual(profile.authKeyID, "key-1")
         XCTAssertEqual(profile.relayURLs, ["https://relay.one", "https://relay.two"])
         XCTAssertEqual(profile.routes, ["10.0.0.0/8", "192.168.0.0/16"])
@@ -158,6 +166,7 @@ final class TunnelProfileFormTests: XCTestCase {
         let profile = TunnelProfile(
             name: "Home",
             serverNodeID: "node",
+            serverFingerprint: Self.fingerprint,
             authKeyID: "key-1",
             relayURLs: ["relay-1", "relay-2"],
             relayQuicAddrDiscovery: false,
@@ -171,6 +180,7 @@ final class TunnelProfileFormTests: XCTestCase {
 
         XCTAssertEqual(form.name, "Home")
         XCTAssertEqual(form.serverNodeID, "node")
+        XCTAssertEqual(form.serverFingerprint, Self.fingerprint)
         XCTAssertEqual(form.authKeyID, "key-1")
         XCTAssertEqual(form.relayURLs, "relay-1, relay-2")
         XCTAssertFalse(form.relayQuicAddrDiscovery)
@@ -180,10 +190,22 @@ final class TunnelProfileFormTests: XCTestCase {
         XCTAssertEqual(form.dnsMatchDomains, "corp.example")
     }
 
+    func testMakeSubmissionRejectsMalformedFingerprint() {
+        var form = requiredForm()
+        for bad in ["SHA384:short", String(Self.fingerprint.dropFirst(7)),
+                    String(Self.fingerprint.dropLast()) + "+"] {
+            form.serverFingerprint = bad
+            XCTAssertThrowsError(try form.makeSubmission(id: UUID(), includesDNS: false)) {
+                XCTAssertEqual($0 as? TunnelProfileFormError, .invalidServerFingerprint)
+            }
+        }
+    }
+
     private func requiredForm() -> TunnelProfileForm {
         var form = TunnelProfileForm()
         form.name = "Home"
         form.serverNodeID = "node"
+        form.serverFingerprint = Self.fingerprint
         form.authKeyID = "key-1"
         return form
     }

@@ -16,6 +16,7 @@ final class TunnelProfileTests: XCTestCase {
         TunnelProfile(
             id: id, name: name,
             serverNodeID: "node-abc",
+            serverFingerprint: "SHA384:fp",
             authKeyID: authKeyID,
             relayURLs: relayURLs, relayQuicAddrDiscovery: relayQuicAddrDiscovery,
             routes: routes, routes6: routes6,
@@ -27,6 +28,7 @@ final class TunnelProfileTests: XCTestCase {
         let conf = sample().providerConfiguration()
         // These keys are what PacketTunnelProvider.startTunnel reads.
         XCTAssertEqual(conf["server_node_id"] as? String, "node-abc")
+        XCTAssertEqual(conf["server_fingerprint"] as? String, "SHA384:fp")
         XCTAssertEqual(conf["auth_key_id"] as? String, "key-1")
         XCTAssertEqual(conf["relay_urls"] as? [String], ["https://relay.example"])
         XCTAssertEqual(conf["relay_quic_addr_discovery"] as? Bool, false)
@@ -80,6 +82,7 @@ final class TunnelProfileTests: XCTestCase {
         let conf: [String: Any] = ["profile_id": UUID().uuidString]
         let decoded = TunnelProfile.from(providerConfiguration: conf, name: "Bare")
         XCTAssertEqual(decoded?.serverNodeID, "")
+        XCTAssertEqual(decoded?.serverFingerprint, "")
         XCTAssertEqual(decoded?.authKeyID, "")
         XCTAssertEqual(decoded?.relayURLs, [])
         XCTAssertEqual(decoded?.relayQuicAddrDiscovery, true)

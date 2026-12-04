@@ -82,7 +82,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
 
-        let serverNodeID = conf["server_node_id"] as? String ?? ""
+        let serverNodeID = conf[ProviderConfigKey.serverNodeID] as? String ?? ""
+        let serverFingerprint = conf[ProviderConfigKey.serverFingerprint] as? String ?? ""
         let authKey: String
         do {
             #if os(macOS)
@@ -158,6 +159,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // compute which server underlay addresses overlap and must be excluded.
         var configDict: [String: Any] = [
             "server_node_id": serverNodeID,
+            "server_fingerprint": serverFingerprint,
             "auth_key": authKey,
             "relay_urls": relayURLs,
             "routes": routes,

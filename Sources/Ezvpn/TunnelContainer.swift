@@ -59,7 +59,7 @@ final class TunnelContainer: ObservableObject, Identifiable {
         return TunnelProfile.from(providerConfiguration: conf, name: name)
     }
 
-    /// Load the profile's auth key (the ed25519 secret it authenticates with)
+    /// Load the profile's auth key (the ML-DSA-87 secret it authenticates with)
     /// from the Keychain, only when a connect, the editor, or a rollback needs
     /// it. macOS reads by profile identity, iOS through the persistent
     /// reference (see AuthKeyKeychain for why).

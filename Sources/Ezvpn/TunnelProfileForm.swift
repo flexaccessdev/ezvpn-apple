@@ -9,6 +9,8 @@ import TunnelCore
 struct TunnelProfileForm: Equatable {
     var name = ""
     var serverNodeID = ""
+    /// The server key fingerprint (`SHA384:…`) the profile pins; required.
+    var serverFingerprint = ""
     /// The picked entry of the shared auth-key list (`AuthKeyStore.Key.id`);
     /// empty until the user picks one. The secret itself never enters the form —
     /// the editor resolves it from the store when saving.
@@ -27,6 +29,7 @@ struct TunnelProfileForm: Equatable {
     init(profile: TunnelProfile, relayAuthToken: String = "") {
         name = profile.name
         serverNodeID = profile.serverNodeID
+        serverFingerprint = profile.serverFingerprint
         authKeyID = profile.authKeyID
         relayURLs = profile.relayURLs.joined(separator: ", ")
         self.relayAuthToken = relayAuthToken
@@ -46,6 +49,7 @@ struct TunnelProfileForm: Equatable {
     var hasRequiredFields: Bool {
         !Self.trimmed(name).isEmpty
             && !Self.trimmed(serverNodeID).isEmpty
+            && !Self.trimmed(serverFingerprint).isEmpty
             && !Self.trimmed(authKeyID).isEmpty
     }
 
@@ -59,6 +63,11 @@ struct TunnelProfileForm: Equatable {
     func makeSubmission(id: UUID, includesDNS: Bool) throws -> TunnelProfileSubmission {
         guard hasRequiredFields else {
             throw TunnelProfileFormError.missingRequiredFields
+        }
+        // Checked here so a mistyped fingerprint is caught on save rather than
+        // as a failed connect; the format is exact (see `ServerFingerprint`).
+        guard ServerFingerprint.isValid(serverFingerprint) else {
+            throw TunnelProfileFormError.invalidServerFingerprint
         }
 
         let dnsServerList = includesDNS ? Self.splitCSV(dnsServers) : []
@@ -91,6 +100,7 @@ struct TunnelProfileForm: Equatable {
                 id: id,
                 name: Self.trimmed(name),
                 serverNodeID: Self.trimmed(serverNodeID),
+                serverFingerprint: Self.trimmed(serverFingerprint),
                 authKeyID: Self.trimmed(authKeyID),
                 relayURLs: relayURLList,
                 relayQuicAddrDiscovery: relayQuicAddrDiscovery,
@@ -127,13 +137,18 @@ struct TunnelProfileSubmission: Equatable {
 
 enum TunnelProfileFormError: LocalizedError, Equatable {
     case missingRequiredFields
+    case invalidServerFingerprint
     case invalidDNS(String)
     case relayTokenWithoutRelays
     case quicAddrDiscoveryOffWithoutRelays
 
     var errorDescription: String? {
         switch self {
-        case .missingRequiredFields: "Name, server node id, and auth key are required."
+        case .missingRequiredFields:
+            "Name, server node id, server key fingerprint, and auth key are required."
+        case .invalidServerFingerprint:
+            "That is not a server key fingerprint. Paste the one the server logs at "
+                + "startup: SHA384: followed by 64 characters."
         case .invalidDNS(let message): message
         case .relayTokenWithoutRelays: "A relay token requires at least one relay URL."
         case .quicAddrDiscoveryOffWithoutRelays:

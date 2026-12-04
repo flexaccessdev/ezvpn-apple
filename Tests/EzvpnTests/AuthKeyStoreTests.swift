@@ -10,8 +10,8 @@ final class AuthKeyStoreTests: XCTestCase {
     func testGenerateProducesADerivableKeypair() throws {
         let pair = try XCTUnwrap(AuthKey.generate(), "the FFI should generate a keypair")
 
-        XCTAssertTrue(pair.secretKey.hasPrefix("ed25519-sec:"))
-        XCTAssertTrue(pair.publicKey.hasPrefix("ed25519-pub:"))
+        XCTAssertTrue(pair.secretKey.hasPrefix("mldsa87-sec:"))
+        XCTAssertTrue(pair.publicKey.hasPrefix("mldsa87-pub:"))
         // The public half is derived, never stored — so deriving it again must
         // give the same answer.
         XCTAssertEqual(AuthKey.publicKey(forSecret: pair.secretKey), pair.publicKey)
@@ -22,7 +22,7 @@ final class AuthKeyStoreTests: XCTestCase {
         XCTAssertNil(AuthKey.publicKey(forSecret: "not-a-key"))
         // A public key is not a secret key.
         let pair = AuthKey.generate()
-        XCTAssertNil(AuthKey.publicKey(forSecret: pair?.publicKey ?? "ed25519-pub:x"))
+        XCTAssertNil(AuthKey.publicKey(forSecret: pair?.publicKey ?? "mldsa87-pub:x"))
     }
 
     func testAddPersistsAndReloadsWithDerivedPublicKeys() throws {

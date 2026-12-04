@@ -46,10 +46,15 @@ struct TunnelEditView: View {
                 }
             }
 
-            Section("Server") {
+            Section {
                 LabeledField("Server node id") {
                     TextField("", text: $form.serverNodeID)
                         .fieldStyle()
+                }
+                LabeledField("Server key fingerprint", hint: "SHA384:…") {
+                    TextField("", text: $form.serverFingerprint)
+                        .fieldStyle()
+                        .font(.body.monospaced())
                 }
                 LabeledField("Auth key") {
                     Picker("", selection: $form.authKeyID) {
@@ -63,11 +68,18 @@ struct TunnelEditView: View {
                 }
                 if let key = selectedKey {
                     LabeledField("Public key", hint: "put this on the server") {
-                        Text(key.publicKey)
-                            .font(.footnote.monospaced())
-                            .textSelection(.enabled)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
+                        // An ML-DSA-87 public key is about 3.5 KB of text: show
+                        // its ends and copy the whole thing with the button,
+                        // since selecting a truncated Text can't reach the middle.
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(key.publicKey)
+                                .font(.footnote.monospaced())
+                                .lineLimit(1)
+                                .truncationMode(.middle)
+                            Spacer(minLength: 4)
+                            Button("Copy") { Clipboard.copy(key.publicKey) }
+                                .buttonStyle(.borderless)
+                        }
                     }
                 }
                 if let missingKeyNotice {
@@ -76,6 +88,10 @@ struct TunnelEditView: View {
                         .foregroundStyle(.orange)
                 }
                 Button("Manage keys…") { showingKeys = true }
+            } header: {
+                Text("Server")
+            } footer: {
+                Text("The server logs its node id and key fingerprint at startup. This device connects only to a server that proves the key behind the fingerprint, and sends it nothing — its own key included — until it has.")
             }
 
             Section {

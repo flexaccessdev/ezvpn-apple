@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 import AppKit
 #endif
 
-/// The auth-key manager: the app's shared, named ed25519 keys, with generate,
+/// The auth-key manager: the app's shared, named ML-DSA-87 keys, with generate,
 /// import (paste a secret from another device), rename, copy, and delete.
 /// Profiles pick one of these in the editor; a key's public half goes on the
 /// server's authorized_keys file. Public keys show unmasked (they are not
@@ -100,7 +100,7 @@ struct KeysView: View {
             }
             .alert("Enter existing key", isPresented: $showingImport) {
                 TextField("Name (e.g. work laptop)", text: $nameField)
-                SecureField("ed25519-sec:…", text: $secretField)
+                SecureField("mldsa87-sec:…", text: $secretField)
                 Button("Add Key") { importKey() }
                 Button("Cancel", role: .cancel) { secretField = "" }
             } message: {

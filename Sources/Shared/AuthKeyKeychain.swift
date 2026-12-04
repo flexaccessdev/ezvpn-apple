@@ -91,8 +91,8 @@ enum KeychainBackend {
     }
 }
 
-/// Keychain storage for the app's secrets: the client's ed25519 auth key
-/// (`ed25519-sec:…`), the optional shared relay bearer token, and the app's
+/// Keychain storage for the app's secrets: the client's ML-DSA-87 auth key
+/// (`mldsa87-sec:…`), the optional shared relay bearer token, and the app's
 /// named key list.
 ///
 /// The containing app creates and updates a data-protection Keychain item. On
@@ -103,7 +103,7 @@ enum KeychainBackend {
 /// secret in start options and the provider keeps a separate System-keychain
 /// copy for OS-initiated restarts.
 enum AuthKeyKeychain {
-    /// Keychain service for the per-profile auth key — the ed25519 secret key
+    /// Keychain service for the per-profile auth key — the ML-DSA-87 secret key
     /// the client authenticates the handshake with. Account: the profile id, so
     /// each profile carries the secret of whichever named key it selected.
     static let service = "ezvpn.auth-key"
