@@ -59,7 +59,19 @@ final class TunnelContainer: ObservableObject, Identifiable {
         return TunnelProfile.from(providerConfiguration: conf, name: name)
     }
 
-    /// Load the profile's auth key (the ed25519 secret it authenticates with)
+    /// The saved profile has no valid server key fingerprint, which the core
+    /// requires: every connect entry point shows `Self.missingFingerprintNotice`
+    /// and refuses to start. Derived from the saved profile, so it clears as
+    /// soon as a corrected one is saved.
+    var lacksServerFingerprint: Bool {
+        guard let profile else { return false }
+        return !ServerFingerprint.isValid(profile.serverFingerprint)
+    }
+
+    static let missingFingerprintNotice =
+        "No server key fingerprint — edit the profile to enter it"
+
+    /// Load the profile's auth key (the ML-DSA-87 secret it authenticates with)
     /// from the Keychain, only when a connect, the editor, or a rollback needs
     /// it. macOS reads by profile identity, iOS through the persistent
     /// reference (see AuthKeyKeychain for why).

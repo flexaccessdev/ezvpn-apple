@@ -80,6 +80,7 @@ final class AppModelTests: XCTestCase {
             id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!,
             name: "Configuration name is not authoritative",
             serverNodeID: "node-id",
+            serverFingerprint: "SHA384:fp",
             authKeyID: "key-1",
             relayURLs: ["relay"],
             relayQuicAddrDiscovery: false,
@@ -101,8 +102,24 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(container.profile?.id, profile.id)
         XCTAssertEqual(container.profile?.name, "Localized Name")
         XCTAssertEqual(container.profile?.serverNodeID, "node-id")
+        XCTAssertEqual(container.profile?.serverFingerprint, "SHA384:fp")
         XCTAssertEqual(container.profile?.authKeyID, "key-1")
         XCTAssertEqual(container.profile?.dnsMatchDomains, ["corp.example"])
+    }
+
+    func testContainerFlagsProfileWithoutValidServerFingerprint() throws {
+        let id = UUID()
+        func container(fingerprint: String?) throws -> TunnelContainer {
+            var conf: [String: Any] = [ProviderConfigKey.profileID: id.uuidString]
+            conf[ProviderConfigKey.serverFingerprint] = fingerprint
+            return try XCTUnwrap(TunnelContainer(manager: makeManager(configuration: conf)))
+        }
+
+        XCTAssertTrue(try container(fingerprint: nil).lacksServerFingerprint)
+        XCTAssertTrue(try container(fingerprint: "SHA384:short").lacksServerFingerprint)
+        XCTAssertFalse(try container(
+            fingerprint: "SHA384:" + String(repeating: "aB3-_x9Z", count: 8)
+        ).lacksServerFingerprint)
     }
 
     func testContainerRejectsManagerWithoutStableIdentity() {
@@ -116,19 +133,19 @@ final class AppModelTests: XCTestCase {
         defer { try? AuthKeyKeychain.delete(for: id, client: client) }
 
         let firstReference = try AuthKeyKeychain.store(
-            "ed25519-sec:first", for: id, client: client)
+            "mldsa87-sec:first", for: id, client: client)
         XCTAssertFalse(firstReference.isEmpty)
         XCTAssertEqual(
             try AuthKeyKeychain.secret(forProfileID: id, client: client),
-            "ed25519-sec:first"
+            "mldsa87-sec:first"
         )
 
         let updatedReference = try AuthKeyKeychain.store(
-            "ed25519-sec:updated", for: id, client: client)
+            "mldsa87-sec:updated", for: id, client: client)
         XCTAssertEqual(updatedReference, firstReference)
         XCTAssertEqual(
             try AuthKeyKeychain.secret(forProfileID: id, client: client),
-            "ed25519-sec:updated"
+            "mldsa87-sec:updated"
         )
 
         try AuthKeyKeychain.delete(for: id, client: client)
@@ -146,14 +163,14 @@ final class AppModelTests: XCTestCase {
             try? AuthKeyKeychain.delete(for: id, service: relay, client: client)
         }
 
-        _ = try AuthKeyKeychain.store("ed25519-sec:key", for: id, client: client)
+        _ = try AuthKeyKeychain.store("mldsa87-sec:key", for: id, client: client)
         _ = try AuthKeyKeychain.store(
             "relay-token", for: id, service: relay, client: client)
 
         // The two secrets are independent despite sharing the profile id.
         XCTAssertEqual(
             try AuthKeyKeychain.secret(forProfileID: id, client: client),
-            "ed25519-sec:key")
+            "mldsa87-sec:key")
         XCTAssertEqual(
             try AuthKeyKeychain.secret(forProfileID: id, service: relay, client: client),
             "relay-token")
@@ -164,7 +181,7 @@ final class AppModelTests: XCTestCase {
             try AuthKeyKeychain.secret(forProfileID: id, service: relay, client: client))
         XCTAssertEqual(
             try AuthKeyKeychain.secret(forProfileID: id, client: client),
-            "ed25519-sec:key")
+            "mldsa87-sec:key")
     }
 
     func testAttachReplacesManagerButPreservesFallbackName() throws {

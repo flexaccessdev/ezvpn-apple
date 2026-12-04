@@ -111,15 +111,15 @@ the core release; bump it by hand.
    > Inspect what is registered with `systemextensionsctl list`.
 
 4. **Add an auth key** (the *key* button on the profile list, or *Manage keys…*
-   in the profile editor): *Generate New Key…* mints an ed25519 keypair on this
-   device, *Enter Existing Key…* takes an `ed25519-sec:…` secret generated
+   in the profile editor): *Generate New Key…* mints an ML-DSA-87 keypair on this
+   device, *Enter Existing Key…* takes an `mldsa87-sec:…` secret generated
    elsewhere (another device's *Copy Secret Key…*, or
    `flexaccess-keys generate-auth-key`). Copy the key's public half
-   (`ed25519-pub:…`) onto the server's `authorized_keys_file` — the server
+   (`mldsa87-pub:…`, about 3.5 KB: use *Copy Public Key*) onto the server's `authorized_keys_file` — the server
    accepts the handshake only for keys listed there. One key can serve any
    number of profiles.
 
-   > **Only the `ed25519-pub:` half leaves the device.** The `ed25519-sec:`
+   > **Only the `mldsa87-pub:` half leaves the device.** The `mldsa87-sec:`
    > value is the private key that proves this client's identity: never put it
    > in `authorized_keys_file`, a config file, a ticket, or a chat message.
    > Anyone holding it can authenticate as you. *Copy Secret Key…* exists only
@@ -128,6 +128,10 @@ the core release; bump it by hand.
 5. **Add a profile** (tap `+`), fill in the details, Save, then toggle it on:
    - *Name* — a unique label for the profile (shown in the list and Settings > VPN).
    - *Server node id* — the `ezvpn` server's iroh endpoint id.
+   - *Server key fingerprint* — required; the `SHA384:…` fingerprint of the
+     server's authentication key, as the server logs it at startup (or
+     `flexaccess-keys show-auth-key --private-key-file <server auth key> --fingerprint`).
+     The client connects only to a server that proves the key behind it.
    - *Auth key* — required; which key from the list authenticates this profile.
    - *Relay URLs* — optional custom relays; leave blank to use iroh defaults.
      Otherwise copy the server's full relay list: custom relays turn off iroh

@@ -37,6 +37,10 @@ struct TunnelDetailView: View {
                             .monospacedDigit()
                     }
                 }
+                if tunnel.lacksServerFingerprint {
+                    Text(TunnelContainer.missingFingerprintNotice)
+                        .foregroundStyle(.orange).font(.footnote)
+                }
                 if let err = tunnel.lastError {
                     Text(err).foregroundStyle(.red).font(.footnote)
                 }
@@ -172,6 +176,7 @@ struct TunnelDetailView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .frame(maxWidth: .infinity)
+            .disabled(tunnel.lacksServerFingerprint)
             .listRowInsets(EdgeInsets())
             .listRowBackground(Color.clear)
         }

@@ -16,6 +16,10 @@ public struct TunnelProfile: Equatable, Identifiable, Sendable {
     /// Display name; also the manager's `localizedDescription`. Unique per app.
     public var name: String
     public var serverNodeID: String
+    /// Fingerprint (`SHA384:…`) of the server's authentication key, as the
+    /// server logs it at startup (see `ServerFingerprint`). The server must
+    /// prove that key before the client sends it anything. Not a secret.
+    public var serverFingerprint: String
     /// Which key from the app's shared auth-key list this profile
     /// authenticates with (`AuthKeyStore.Key.id`). The key's *secret* is never
     /// here — it is copied into the profile's own Keychain item on save (see
@@ -44,6 +48,7 @@ public struct TunnelProfile: Equatable, Identifiable, Sendable {
         id: UUID = UUID(),
         name: String,
         serverNodeID: String,
+        serverFingerprint: String,
         authKeyID: String,
         relayURLs: [String],
         relayQuicAddrDiscovery: Bool,
@@ -55,6 +60,7 @@ public struct TunnelProfile: Equatable, Identifiable, Sendable {
         self.id = id
         self.name = name
         self.serverNodeID = serverNodeID
+        self.serverFingerprint = serverFingerprint
         self.authKeyID = authKeyID
         self.relayURLs = relayURLs
         self.relayQuicAddrDiscovery = relayQuicAddrDiscovery
@@ -66,13 +72,13 @@ public struct TunnelProfile: Equatable, Identifiable, Sendable {
 }
 
 /// Keys used in the `NETunnelProviderProtocol.providerConfiguration` plist
-/// dictionary. `serverNodeID`/`relayURLs`/`relayQuicAddrDiscovery`/`routes`/
+/// dictionary. `serverNodeID`/`serverFingerprint`/`relayURLs`/`relayQuicAddrDiscovery`/`routes`/
 /// `routes6`/`dnsServers`/`dnsMatchDomains` are the keys the PacketTunnel extension
 /// reads — do not rename them without updating
 /// `PacketTunnelProvider.startTunnel`. `profileID`/`name`/`authKeyID` are
 /// additive and ignored by the extension.
 ///
-/// No secret is here: the client's ed25519 auth key and the optional relay
+/// No secret is here: the client's ML-DSA-87 auth key and the optional relay
 /// bearer token live in the Keychain (see `AuthKeyKeychain`), keyed by profile
 /// id under `AuthKeyKeychain.service` and `AuthKeyKeychain.relayService`.
 /// `authKeyID` names which entry of the app's shared key list the secret came
@@ -81,6 +87,7 @@ public enum ProviderConfigKey {
     public static let profileID = "profile_id"
     public static let name = "name"
     public static let serverNodeID = "server_node_id"
+    public static let serverFingerprint = "server_fingerprint"
     public static let authKeyID = "auth_key_id"
     public static let relayURLs = "relay_urls"
     public static let relayQuicAddrDiscovery = "relay_quic_addr_discovery"
@@ -103,6 +110,7 @@ public extension TunnelProfile {
             ProviderConfigKey.profileID: id.uuidString,
             ProviderConfigKey.name: name,
             ProviderConfigKey.serverNodeID: serverNodeID,
+            ProviderConfigKey.serverFingerprint: serverFingerprint,
             ProviderConfigKey.authKeyID: authKeyID,
             ProviderConfigKey.relayURLs: relayURLs,
             ProviderConfigKey.relayQuicAddrDiscovery: relayQuicAddrDiscovery,
@@ -126,6 +134,7 @@ public extension TunnelProfile {
             id: id,
             name: name,
             serverNodeID: conf[ProviderConfigKey.serverNodeID] as? String ?? "",
+            serverFingerprint: conf[ProviderConfigKey.serverFingerprint] as? String ?? "",
             authKeyID: conf[ProviderConfigKey.authKeyID] as? String ?? "",
             relayURLs: conf[ProviderConfigKey.relayURLs] as? [String] ?? [],
             // Absent means the core's default, on.
