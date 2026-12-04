@@ -26,8 +26,8 @@ The Apple Network Extension owns the `utun` interface, routing, and IP/MTU confi
   extension persists it in the System keychain for OS-initiated restarts.
 - ✅ **Mutual post-quantum authentication.** Each profile pins the fingerprint
   (`SHA384:…`) of the server's authentication key, and the server must prove
-  that key on every connection before the client sends it anything. The client
-  then authenticates with an ML-DSA-87 keypair in the shared FlexAccess key
+  that key on every connection before the client sends its public key,
+  signature, or any VPN traffic. The client then authenticates with an ML-DSA-87 keypair in the shared FlexAccess key
   format (`mldsa87-sec:` / `mldsa87-pub:`, the same one `flexaccess-keys` and
   flextunnel use), signing the connection's TLS session (an ML-KEM-1024 key
   exchange); the server accepts it only if the public key is on its

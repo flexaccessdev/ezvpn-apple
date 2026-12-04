@@ -55,6 +55,7 @@ struct TunnelEditView: View {
                     TextField("", text: $form.serverFingerprint)
                         .fieldStyle()
                         .font(.body.monospaced())
+                        .accessibilityLabel("Server key fingerprint")
                 }
                 LabeledField("Auth key") {
                     Picker("", selection: $form.authKeyID) {
@@ -91,7 +92,7 @@ struct TunnelEditView: View {
             } header: {
                 Text("Server")
             } footer: {
-                Text("The server logs its node id and key fingerprint at startup. This device connects only to a server that proves the key behind the fingerprint, and sends it nothing — its own key included — until it has.")
+                Text("The server logs its node id and key fingerprint at startup. This device connects only to a server that proves the key behind the fingerprint, and sends it no public key, signature, or VPN traffic until it has.")
             }
 
             Section {
