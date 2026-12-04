@@ -17,9 +17,15 @@ struct TunnelRowView: View {
                         .frame(width: 10, height: 10)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tunnel.name)
-                        Text(statusText)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        if blockedByFingerprint {
+                            Text(TunnelContainer.missingFingerprintNotice)
+                                .font(.caption)
+                                .foregroundStyle(.orange)
+                        } else {
+                            Text(statusText)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     Spacer(minLength: 8)
                     #if os(macOS)
@@ -33,8 +39,14 @@ struct TunnelRowView: View {
             Toggle("", isOn: connectBinding)
                 .labelsHidden()
                 .toggleStyle(.switch)
-                .disabled(tunnel.status == .disconnecting)
+                .disabled(tunnel.status == .disconnecting || blockedByFingerprint)
         }
+    }
+
+    /// Off, and can't be turned on until the profile has a fingerprint. A
+    /// tunnel already running stays stoppable.
+    private var blockedByFingerprint: Bool {
+        !isOn && tunnel.lacksServerFingerprint
     }
 
     private var isOn: Bool {

@@ -107,6 +107,21 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(container.profile?.dnsMatchDomains, ["corp.example"])
     }
 
+    func testContainerFlagsProfileWithoutValidServerFingerprint() throws {
+        let id = UUID()
+        func container(fingerprint: String?) throws -> TunnelContainer {
+            var conf: [String: Any] = [ProviderConfigKey.profileID: id.uuidString]
+            conf[ProviderConfigKey.serverFingerprint] = fingerprint
+            return try XCTUnwrap(TunnelContainer(manager: makeManager(configuration: conf)))
+        }
+
+        XCTAssertTrue(try container(fingerprint: nil).lacksServerFingerprint)
+        XCTAssertTrue(try container(fingerprint: "SHA384:short").lacksServerFingerprint)
+        XCTAssertFalse(try container(
+            fingerprint: "SHA384:" + String(repeating: "aB3-_x9Z", count: 8)
+        ).lacksServerFingerprint)
+    }
+
     func testContainerRejectsManagerWithoutStableIdentity() {
         XCTAssertNil(TunnelContainer(manager: makeManager(configuration: [:])))
     }

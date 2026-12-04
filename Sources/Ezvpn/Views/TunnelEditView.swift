@@ -92,7 +92,7 @@ struct TunnelEditView: View {
             } header: {
                 Text("Server")
             } footer: {
-                Text("The server logs its node id and key fingerprint at startup. This device connects only to a server that proves the key behind the fingerprint, and sends it no public key, signature, or VPN traffic until it has.")
+                Text("The server logs its node id and key fingerprint at startup. This device connects only to a server that proves the key behind the fingerprint, and sends it neither this device's ML-DSA-87 public key and proof nor any VPN traffic until it has.")
             }
 
             Section {

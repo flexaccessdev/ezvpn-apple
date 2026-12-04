@@ -401,13 +401,10 @@ final class TunnelsManager: ObservableObject {
     func startActivation(of tunnel: TunnelContainer) async {
         guard tunnels.contains(where: { $0.id == tunnel.id }) else { return }
         guard !tunnel.status.isInOperation, !tunnel.isWaiting else { return }
-        // The core refuses a profile without a valid server key fingerprint;
-        // say so before tearing down a working tunnel to switch to it.
-        if let profile = tunnel.profile, !ServerFingerprint.isValid(profile.serverFingerprint) {
-            tunnel.lastError = "This profile has no valid server key fingerprint. Edit it "
-                + "to enter the one the server logs at startup."
-            return
-        }
+        // The core refuses a profile without a valid server key fingerprint:
+        // never tear down a working tunnel to switch to one. The views show
+        // why from the same check.
+        guard !tunnel.lacksServerFingerprint else { return }
 
         if let active = tunnels.first(where: { $0.id != tunnel.id && $0.status.isInOperation }) {
             tunnel.isWaiting = true

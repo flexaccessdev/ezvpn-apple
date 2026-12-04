@@ -81,7 +81,12 @@ private struct MenuBarTunnelButton: View {
         } label: {
             Label(actionTitle, systemImage: statusSymbol)
         }
-        .disabled(tunnel.status == .disconnecting)
+        .disabled(tunnel.status == .disconnecting || blockedByFingerprint)
+    }
+
+    /// Off, and can't be turned on until the profile has a fingerprint.
+    private var blockedByFingerprint: Bool {
+        !isOn && tunnel.lacksServerFingerprint
     }
 
     private var isOn: Bool {
@@ -91,6 +96,9 @@ private struct MenuBarTunnelButton: View {
     private var actionTitle: String {
         if tunnel.status == .disconnecting {
             return "\(tunnel.name) — Disconnecting…"
+        }
+        if blockedByFingerprint {
+            return "\(tunnel.name) — No server key fingerprint"
         }
         return "\(isOn ? "Disconnect" : "Connect") \(tunnel.name)"
     }
