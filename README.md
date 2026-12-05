@@ -9,7 +9,9 @@ ID + notarization (`scripts/create-archive-macos.sh`).
 
 It links `libezvpn.xcframework` (the Rust core, built from the sibling `../ezvpn`
 repo and delivered via a local Swift package) into a `NEPacketTunnelProvider`.
-The Rust core connects through iroh and carries IP packets in QUIC datagrams.
+The Rust core connects through iroh and carries IP packets in QUIC datagrams,
+post-quantum resistant: an ML-KEM-1024 key exchange end to end and mutual
+ML-DSA-87 authentication ([what post-quantum covers](https://flexaccess.dev/post-quantum)).
 The Apple Network Extension owns the `utun` interface, routing, and IP/MTU config.
 
 ## What this app does and does not do
