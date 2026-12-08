@@ -79,6 +79,35 @@ final class TunnelProfileFormTests: XCTestCase {
         }
     }
 
+    func testMakeSubmissionAcceptsRelayTokenWithWssRelays() throws {
+        var form = requiredForm()
+        form.relayURLs = "wss://relay.one, HTTPS://relay.two"
+        form.relayAuthToken = "shared-secret"
+
+        let submission = try form.makeSubmission(id: UUID(), includesDNS: false)
+
+        XCTAssertEqual(submission.relayAuthToken, "shared-secret")
+    }
+
+    func testMakeSubmissionRejectsRelayTokenWithPlaintextRelay() {
+        var form = requiredForm()
+        form.relayURLs = "https://relay.one, http://relay.two"
+        form.relayAuthToken = "shared-secret"
+
+        XCTAssertThrowsError(try form.makeSubmission(id: UUID(), includesDNS: false)) { error in
+            XCTAssertEqual(error as? TunnelProfileFormError, .relayTokenWithoutTLS("http://relay.two"))
+        }
+    }
+
+    func testMakeSubmissionAllowsPlaintextRelayWithoutToken() throws {
+        var form = requiredForm()
+        form.relayURLs = "http://relay.one"
+
+        let profile = try form.makeSubmission(id: UUID(), includesDNS: false).profile
+
+        XCTAssertEqual(profile.relayURLs, ["http://relay.one"])
+    }
+
     func testQuicAddrDiscoveryDefaultsOn() throws {
         let profile = try requiredForm().makeSubmission(id: UUID(), includesDNS: false).profile
 

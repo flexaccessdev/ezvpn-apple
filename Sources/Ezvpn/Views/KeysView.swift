@@ -8,9 +8,9 @@ import AppKit
 
 /// The auth-key manager: the app's shared, named ML-DSA-87 keys, with generate,
 /// import (paste a secret from another device), rename, copy, and delete.
-/// Profiles pick one of these in the editor; a key's public half goes on the
-/// server's authorized_keys file. Public keys show unmasked (they are not
-/// secrets); secrets never render — export copies straight to the clipboard,
+/// Profiles pick one of these in the editor; a key's authorized-keys entry
+/// ("mldsa87-sha384:…") goes on the server's authorized_keys file. Entries show
+/// unmasked (they are not secrets); secrets never render — export copies straight to the clipboard,
 /// behind a confirmation.
 ///
 /// The body is assembled from small pieces (`keyList`, `toolbarContent`, and
@@ -163,7 +163,7 @@ struct KeysView: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(key.name)
-                Text(key.publicKey)
+                Text(key.authorizedKey)
                     .font(.footnote.monospaced())
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -179,9 +179,9 @@ struct KeysView: View {
     private func rowMenu(_ key: AuthKeyStore.Key) -> some View {
         Menu {
             Button {
-                Clipboard.copy(key.publicKey)
+                Clipboard.copy(key.authorizedKey)
             } label: {
-                Label("Copy Public Key", systemImage: "doc.on.doc")
+                Label("Copy Authorized Key", systemImage: "doc.on.doc")
             }
             Button {
                 exportTarget = key
@@ -237,8 +237,8 @@ struct KeysView: View {
     }
 
     private static let emptyDescription = """
-        Generate a key (or paste one from another device), then put its public \
-        key on the server's authorized_keys file.
+        Generate a key (or paste one from another device), then put its \
+        authorized key on the server's authorized_keys file.
         """
 
     private static let listFooter = """
@@ -254,7 +254,7 @@ struct KeysView: View {
 
     private static let deleteWarning = """
         The secret key is removed from this device's key list. The server keeps \
-        trusting its public key until that's taken off the authorized_keys file.
+        trusting its authorized key until that's taken off the authorized_keys file.
         """
 }
 

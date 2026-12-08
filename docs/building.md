@@ -114,12 +114,15 @@ the core release; bump it by hand.
    in the profile editor): *Generate New Key…* mints an ML-DSA-87 keypair on this
    device, *Enter Existing Key…* takes an `mldsa87-sec:…` secret generated
    elsewhere (another device's *Copy Secret Key…*, or
-   `flexaccess-keys generate-auth-key`). Copy the key's public half
-   (`mldsa87-pub:…`, about 3.5 KB: use *Copy Public Key*) onto the server's `authorized_keys_file` — the server
+   `flexaccess-keys generate-auth-key`). Copy the key's authorized-keys entry
+   (`mldsa87-sha384:…`: use *Copy Authorized Key*) onto the server's `authorized_keys_file` — the server
    accepts the handshake only for keys listed there. One key can serve any
    number of profiles.
 
-   > **Only the `mldsa87-pub:` half leaves the device.** The `mldsa87-sec:`
+   > **Copy only the `mldsa87-sha384:` entry into the server's
+   > `authorized_keys_file`.** (On each connection the client sends its full
+   > ML-DSA-87 public key and proof, but only after the server has proved its
+   > own key.) The `mldsa87-sec:`
    > value is the private key that proves this client's identity: never put it
    > in `authorized_keys_file`, a config file, a ticket, or a chat message.
    > Anyone holding it can authenticate as you. *Copy Secret Key…* exists only
@@ -138,7 +141,7 @@ the core release; bump it by hand.
      address lookup, so these URLs are the client's only way to find the
      server, which may be homed on any of its relays. A relay missing here
      means off-LAN connects time out whenever the server is homed on it.
-   - *Relay token* — optional shared bearer token, custom relays only.
+   - *Relay token* — optional shared bearer token, custom relays only, and every relay URL must then be `https://` or `wss://`.
    - *QUIC address discovery* — on by default; custom relays only, all or none.
      Turn it off for relays behind a Cloudflare Tunnel or another HTTP-only
      front, which cannot serve it and otherwise delay each connect by up to 3 s.

@@ -32,14 +32,15 @@ The Apple Network Extension owns the `utun` interface, routing, and IP/MTU confi
   key and proof, or any VPN traffic. The client then authenticates with an ML-DSA-87 keypair in the shared FlexAccess key
   format (`mldsa87-sec:` / `mldsa87-pub:`, the same one `flexaccess-keys` and
   flextunnel use), signing the connection's TLS session (an ML-KEM-1024 key
-  exchange); the server accepts it only if the public key is on its
+  exchange); the server accepts it only if the key's authorized-keys entry
+  (`mldsa87-sha384:…`, the public key's SHA-384) is on its
   `authorized_keys_file`. Keys are generated in-app through the Rust FFI
   (`ezvpn_generate_client_key`) — never reimplemented in Swift — and live in one
   shared, named list (the *Auth Keys* screen, Keychain-backed) that profiles
   reference by id, so one device identity can serve several profiles. A profile
   keeps its own Keychain copy of the selected key's secret, which is what the
-  tunnel reads; public halves are re-derived from the secret
-  (`ezvpn_client_public_key`), never stored.
+  tunnel reads; authorized-keys entries are re-derived from the secret
+  (`ezvpn_client_authorized_key`), never stored.
 - ✅ IPv4/IPv6 split tunnel. The server gateway/interface routes are always
   routed automatically; extra IPv4 and IPv6 CIDRs are optional.
 - ✅ Optional tunnel DNS on iOS, including match domains for conditional
