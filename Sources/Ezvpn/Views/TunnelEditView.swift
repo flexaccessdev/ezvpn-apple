@@ -68,17 +68,17 @@ struct TunnelEditView: View {
                     .labelsHidden()
                 }
                 if let key = selectedKey {
-                    LabeledField("Public key", hint: "put this on the server") {
-                        // An ML-DSA-87 public key is about 3.5 KB of text: show
-                        // its ends and copy the whole thing with the button,
-                        // since selecting a truncated Text can't reach the middle.
+                    LabeledField("Authorized key", hint: "put this on the server") {
+                        // Show the entry's ends and copy the whole thing with
+                        // the button, since selecting a truncated Text can't
+                        // reach the middle.
                         HStack(alignment: .firstTextBaseline) {
-                            Text(key.publicKey)
+                            Text(key.authorizedKey)
                                 .font(.footnote.monospaced())
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Spacer(minLength: 4)
-                            Button("Copy") { Clipboard.copy(key.publicKey) }
+                            Button("Copy") { Clipboard.copy(key.authorizedKey) }
                                 .buttonStyle(.borderless)
                         }
                     }
@@ -104,7 +104,7 @@ struct TunnelEditView: View {
                 // while it holds a non-default value with no relay URLs, so it
                 // can be reset rather than being stuck behind a disabled control
                 // that would fail validation on save.
-                LabeledField("Relay token", hint: "optional, custom relays only") {
+                LabeledField("Relay token", hint: "optional, custom https:// or wss:// relays only") {
                     SecureField("", text: $form.relayAuthToken)
                         .fieldStyle()
                         .disabled(!form.hasCustomRelays && form.relayAuthToken.isEmpty)

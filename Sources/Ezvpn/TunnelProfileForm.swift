@@ -89,6 +89,12 @@ struct TunnelProfileForm: Equatable {
         if !relayToken.isEmpty, relayURLList.isEmpty {
             throw TunnelProfileFormError.relayTokenWithoutRelays
         }
+        // The core sends the token only over TLS: it refuses the session when
+        // any relay URL is not https:// or wss://.
+        if !relayToken.isEmpty,
+           let insecure = relayURLList.first(where: { !Self.isTLSRelayURL($0) }) {
+            throw TunnelProfileFormError.relayTokenWithoutTLS(insecure)
+        }
         // Likewise for QUIC address discovery: the default relays serve it, and
         // the core refuses the setting without custom relays.
         if !relayQuicAddrDiscovery, relayURLList.isEmpty {
@@ -113,6 +119,13 @@ struct TunnelProfileForm: Equatable {
             // persisted in the Keychain, like the auth key. nil == no token.
             relayAuthToken: relayToken.isEmpty ? nil : relayToken
         )
+    }
+
+    /// Whether `url`'s scheme is https or wss, the core's rule for relay URLs
+    /// that may carry the relay token (schemes compare case-insensitively).
+    private static func isTLSRelayURL(_ url: String) -> Bool {
+        guard let scheme = URLComponents(string: url)?.scheme?.lowercased() else { return false }
+        return scheme == "https" || scheme == "wss"
     }
 
     private static func trimmed(_ value: String) -> String {
@@ -140,6 +153,7 @@ enum TunnelProfileFormError: LocalizedError, Equatable {
     case invalidServerFingerprint
     case invalidDNS(String)
     case relayTokenWithoutRelays
+    case relayTokenWithoutTLS(String)
     case quicAddrDiscoveryOffWithoutRelays
 
     var errorDescription: String? {
@@ -151,6 +165,8 @@ enum TunnelProfileFormError: LocalizedError, Equatable {
                 + "startup: SHA384: followed by 64 characters."
         case .invalidDNS(let message): message
         case .relayTokenWithoutRelays: "A relay token requires at least one relay URL."
+        case .relayTokenWithoutTLS(let url):
+            "A relay token is only sent over https:// or wss:// relay URLs, and \(url) is neither."
         case .quicAddrDiscoveryOffWithoutRelays:
             "QUIC address discovery can only be turned off with at least one relay URL."
         }

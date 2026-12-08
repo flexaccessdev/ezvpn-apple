@@ -11,21 +11,21 @@ final class AuthKeyStoreTests: XCTestCase {
         let pair = try XCTUnwrap(AuthKey.generate(), "the FFI should generate a keypair")
 
         XCTAssertTrue(pair.secretKey.hasPrefix("mldsa87-sec:"))
-        XCTAssertTrue(pair.publicKey.hasPrefix("mldsa87-pub:"))
-        // The public half is derived, never stored — so deriving it again must
-        // give the same answer.
-        XCTAssertEqual(AuthKey.publicKey(forSecret: pair.secretKey), pair.publicKey)
+        XCTAssertTrue(pair.authorizedKey.hasPrefix("mldsa87-sha384:"))
+        // The authorized-keys entry is derived, never stored — so deriving it
+        // again must give the same answer.
+        XCTAssertEqual(AuthKey.authorizedKey(forSecret: pair.secretKey), pair.authorizedKey)
     }
 
-    func testPublicKeyRejectsAnythingThatIsNotASecretKey() {
-        XCTAssertNil(AuthKey.publicKey(forSecret: ""))
-        XCTAssertNil(AuthKey.publicKey(forSecret: "not-a-key"))
-        // A public key is not a secret key.
+    func testAuthorizedKeyRejectsAnythingThatIsNotASecretKey() {
+        XCTAssertNil(AuthKey.authorizedKey(forSecret: ""))
+        XCTAssertNil(AuthKey.authorizedKey(forSecret: "not-a-key"))
+        // An authorized-keys entry is not a secret key.
         let pair = AuthKey.generate()
-        XCTAssertNil(AuthKey.publicKey(forSecret: pair?.publicKey ?? "mldsa87-pub:x"))
+        XCTAssertNil(AuthKey.authorizedKey(forSecret: pair?.authorizedKey ?? "mldsa87-sha384:x"))
     }
 
-    func testAddPersistsAndReloadsWithDerivedPublicKeys() throws {
+    func testAddPersistsAndReloadsWithDerivedAuthorizedKeys() throws {
         // The fake's client closures hold it unowned, so keep it alive here.
         let storage = InMemoryKeychain()
         let client = storage.client
@@ -35,14 +35,14 @@ final class AuthKeyStoreTests: XCTestCase {
         let added = try unwrapSuccess(store.add(name: "  this  mac  ", secret: " \(pair.secretKey) "))
         XCTAssertEqual(added.name, "this  mac")
         XCTAssertEqual(added.secret, pair.secretKey)
-        XCTAssertEqual(added.publicKey, pair.publicKey)
+        XCTAssertEqual(added.authorizedKey, pair.authorizedKey)
 
-        // A second store over the same storage sees the key, public half and
-        // all (it is re-derived on load, not persisted).
+        // A second store over the same storage sees the key, authorized-keys
+        // entry and all (it is re-derived on load, not persisted).
         let reloaded = AuthKeyStore(client: client)
         XCTAssertEqual(reloaded.keys.count, 1)
         XCTAssertEqual(reloaded.keys.first?.id, added.id)
-        XCTAssertEqual(reloaded.keys.first?.publicKey, pair.publicKey)
+        XCTAssertEqual(reloaded.keys.first?.authorizedKey, pair.authorizedKey)
         XCTAssertEqual(reloaded.key(id: added.id)?.secret, pair.secretKey)
     }
 
