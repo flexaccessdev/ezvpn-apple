@@ -119,7 +119,10 @@ the core release; bump it by hand.
    accepts the handshake only for keys listed there. One key can serve any
    number of profiles.
 
-   > **Only the `mldsa87-sha384:` entry leaves the device.** The `mldsa87-sec:`
+   > **Copy only the `mldsa87-sha384:` entry into the server's
+   > `authorized_keys_file`.** (On each connection the client sends its full
+   > ML-DSA-87 public key and proof, but only after the server has proved its
+   > own key.) The `mldsa87-sec:`
    > value is the private key that proves this client's identity: never put it
    > in `authorized_keys_file`, a config file, a ticket, or a chat message.
    > Anyone holding it can authenticate as you. *Copy Secret Key…* exists only
