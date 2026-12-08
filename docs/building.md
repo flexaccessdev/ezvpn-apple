@@ -114,17 +114,18 @@ the core release; bump it by hand.
    in the profile editor): *Generate New Key…* mints an ML-DSA-87 keypair on this
    device, *Enter Existing Key…* takes an `mldsa87-sec:…` secret generated
    elsewhere (another device's *Copy Secret Key…*, or
-   `flexaccess-keys generate-auth-key`). Copy the key's authorized-keys entry
-   (`mldsa87-sha384:…`: use *Copy Authorized Key*) onto the server's `authorized_keys_file` — the server
-   accepts the handshake only for keys listed there. One key can serve any
+   `flexaccess-keys generate-auth-key`). Copy the key's public key ID
+   (`mldsa87-sha384:…`: use *Copy Public Key ID*) into the server's
+   `authorized_clients_file` — the server accepts the handshake only for keys
+   listed there. One key can serve any
    number of profiles.
 
-   > **Copy only the `mldsa87-sha384:` entry into the server's
-   > `authorized_keys_file`.** (On each connection the client sends its full
+   > **Copy only the `mldsa87-sha384:` public key ID into the server's
+   > `authorized_clients_file`.** (On each connection the client sends its full
    > ML-DSA-87 public key and proof, but only after the server has proved its
    > own key.) The `mldsa87-sec:`
    > value is the private key that proves this client's identity: never put it
-   > in `authorized_keys_file`, a config file, a ticket, or a chat message.
+   > in `authorized_clients_file`, a config file, a ticket, or a chat message.
    > Anyone holding it can authenticate as you. *Copy Secret Key…* exists only
    > to move a key to another device you own — a server never needs it.
 

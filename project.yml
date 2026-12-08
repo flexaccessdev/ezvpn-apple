@@ -131,8 +131,8 @@ targetTemplates:
           - $(inherited)
           - -framework
           - CoreWLAN
-        MARKETING_VERSION: "0.0.26"
-        CURRENT_PROJECT_VERSION: "26"
+        MARKETING_VERSION: "0.0.27"
+        CURRENT_PROJECT_VERSION: "27"
     dependencies:
       - sdk: NetworkExtension.framework
       # Static-library XCFramework delivered via the sibling's Swift package
@@ -162,8 +162,8 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_ENTITLEMENTS: Sources/Ezvpn/Ezvpn.entitlements
         # The app links libezvpn too (not just the tunnel targets): auth keys are
-        # generated and their authorized-keys entries derived through the Rust FFI
-        # (ezvpn_generate_client_key / ezvpn_client_authorized_key), so the app never
+        # generated and their public key IDs derived through the Rust FFI
+        # (ezvpn_generate_client_key / ezvpn_client_public_key_id), so the app never
         # reimplements the flexaccess key format. Same bridging-header + system
         # dependency setup as the PacketTunnelBase template above.
         SWIFT_OBJC_BRIDGING_HEADER: Sources/Ezvpn/Bridging-Header.h
@@ -191,8 +191,8 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: Sources/Ezvpn/Info.plist
         # The app's own version, independent of the core release it links.
-        MARKETING_VERSION: "0.0.26"
-        CURRENT_PROJECT_VERSION: "26"
+        MARKETING_VERSION: "0.0.27"
+        CURRENT_PROJECT_VERSION: "27"
         # The pinned libezvpn release, surfaced in the app's version footer
         # (Info.plist -> EzvpnCoreVersion). scripts/bump-xcframework.sh rewrites
         # this alongside the url+checksum in Package.swift, so the two cannot
