@@ -11,19 +11,19 @@ import TunnelCore
 /// The whole list persists as one JSON blob in the Keychain item
 /// `AuthKeyKeychain.keyListService`: the names ride along with the secrets (they
 /// aren't sensitive, but one storage home keeps the list atomic), and the
-/// authorized-keys entries are never stored — each is re-derived from its secret via the FFI on
-/// load. The tunnel never reads this list; saving a profile copies the selected
-/// key's secret into that profile's own Keychain item, which is what the
-/// packet-tunnel provider resolves (see `AuthKeyKeychain`).
+/// public key IDs are never stored — each is re-derived from its secret via the
+/// FFI on load. The tunnel never reads this list; saving a profile copies the
+/// selected key's secret into that profile's own Keychain item, which is what
+/// the packet-tunnel provider resolves (see `AuthKeyKeychain`).
 @MainActor
 final class AuthKeyStore: ObservableObject {
-    /// One named keypair. `authorizedKey`, its authorized-keys entry, is
-    /// derived, not persisted.
+    /// One named keypair. `publicKeyId` ("mldsa87-sha384:…") is derived, not
+    /// persisted.
     struct Key: Identifiable, Equatable {
         let id: String
         var name: String
         var secret: String
-        var authorizedKey: String
+        var publicKeyId: String
     }
 
     /// A user-facing failure: the name rules, an invalid or duplicate secret,
@@ -32,7 +32,7 @@ final class AuthKeyStore: ObservableObject {
         let message: String
     }
 
-    /// The persisted shape: everything but the derived entry.
+    /// The persisted shape: everything but the derived public key ID.
     private struct StoredKey: Codable {
         var id: String
         var name: String
@@ -54,11 +54,11 @@ final class AuthKeyStore: ObservableObject {
         switch Self.loadStored(client: client) {
         case .success(let stored):
             loadError = nil
-            // A record whose secret no longer derives an entry is corrupt —
-            // drop it rather than carry an entry that can never connect.
+            // A record whose secret no longer derives a public key ID is
+            // corrupt — drop it rather than carry a key that can never connect.
             keys = stored.compactMap { record in
-                AuthKey.authorizedKey(forSecret: record.secret).map {
-                    Key(id: record.id, name: record.name, secret: record.secret, authorizedKey: $0)
+                AuthKey.publicKeyId(forSecret: record.secret).map {
+                    Key(id: record.id, name: record.name, secret: record.secret, publicKeyId: $0)
                 }
             }
             // Make the pruning stick, so a corrupt record doesn't sit in the
@@ -119,13 +119,13 @@ final class AuthKeyStore: ObservableObject {
         case .failure(let error): return .failure(error)
         }
         let secret = rawSecret.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let authorizedKey = AuthKey.authorizedKey(forSecret: secret) else {
+        guard let publicKeyId = AuthKey.publicKeyId(forSecret: secret) else {
             return .failure(.init(message: "Not a valid secret key (expected mldsa87-sec:…)."))
         }
-        if let other = keys.first(where: { $0.authorizedKey == authorizedKey }) {
+        if let other = keys.first(where: { $0.publicKeyId == publicKeyId }) {
             return .failure(.init(message: "Key \"\(other.name)\" already holds this secret."))
         }
-        let key = Key(id: UUID().uuidString, name: name, secret: secret, authorizedKey: authorizedKey)
+        let key = Key(id: UUID().uuidString, name: name, secret: secret, publicKeyId: publicKeyId)
         keys.append(key)
         // A failed write means the key would vanish on relaunch — roll the list
         // back so what's on screen is what's actually stored, and say so.

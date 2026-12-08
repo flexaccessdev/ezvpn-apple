@@ -68,17 +68,17 @@ struct TunnelEditView: View {
                     .labelsHidden()
                 }
                 if let key = selectedKey {
-                    LabeledField("Authorized key", hint: "put this on the server") {
-                        // Show the entry's ends and copy the whole thing with
+                    LabeledField("Public key ID", hint: "put this on the server") {
+                        // Show the ID's ends and copy the whole thing with
                         // the button, since selecting a truncated Text can't
                         // reach the middle.
                         HStack(alignment: .firstTextBaseline) {
-                            Text(key.authorizedKey)
+                            Text(key.publicKeyId)
                                 .font(.footnote.monospaced())
                                 .lineLimit(1)
                                 .truncationMode(.middle)
                             Spacer(minLength: 4)
-                            Button("Copy") { Clipboard.copy(key.authorizedKey) }
+                            Button("Copy") { Clipboard.copy(key.publicKeyId) }
                                 .buttonStyle(.borderless)
                         }
                     }
