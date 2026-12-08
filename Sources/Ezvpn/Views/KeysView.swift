@@ -254,7 +254,7 @@ struct KeysView: View {
 
     private static let deleteWarning = """
         The secret key is removed from this device's key list. The server keeps \
-        admitting this key until its public key ID is taken out of the \
+        trusting this key until its public key ID is removed from the \
         authorized_clients file.
         """
 }
