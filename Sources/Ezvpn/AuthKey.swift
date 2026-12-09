@@ -34,13 +34,27 @@ enum AuthKey {
         return Keypair(secretKey: secretKey, publicKeyId: publicKeyId)
     }
 
-    /// The public key ID of `secret`, or nil when it isn't a valid
-    /// secret key — which also makes this the validator for pasted keys.
-    static func publicKeyId(forSecret secret: String) -> String? {
-        guard !secret.isEmpty else { return nil }
+    /// Why a secret is not a key, in the core's words (a mistyped character
+    /// fails the key's checksum, say), which never repeat the secret. `reason`
+    /// is nil for an empty secret, which the core is not asked about.
+    struct Refusal: Error, Equatable {
+        let reason: String?
+    }
+
+    /// The public key ID of `secret`, or why it isn't a valid secret key —
+    /// which also makes this the validator for pasted keys.
+    static func derivePublicKeyId(forSecret secret: String) -> Result<String, Refusal> {
+        guard !secret.isEmpty else { return .failure(Refusal(reason: nil)) }
         var buf = [CChar](repeating: 0, count: bufferSize)
         let ok = secret.withCString { ezvpn_client_public_key_id($0, &buf, buf.count) }
-        guard ok == 1 else { return nil }
-        return String(cString: buf)
+        // Success writes the ID here, failure the reason.
+        let text = String(cString: buf)
+        guard ok == 1 else { return .failure(Refusal(reason: text.isEmpty ? nil : text)) }
+        return .success(text)
+    }
+
+    /// The public key ID of `secret`, or nil when it isn't a valid secret key.
+    static func publicKeyId(forSecret secret: String) -> String? {
+        try? derivePublicKeyId(forSecret: secret).get()
     }
 }

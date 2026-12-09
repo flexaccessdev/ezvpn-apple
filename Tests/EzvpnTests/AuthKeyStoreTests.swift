@@ -25,6 +25,23 @@ final class AuthKeyStoreTests: XCTestCase {
         XCTAssertNil(AuthKey.publicKeyId(forSecret: pair?.publicKeyId ?? "mldsa87-id:x"))
     }
 
+    func testAddGivesTheCoresReasonForAMistypedSecret() throws {
+        let storage = InMemoryKeychain()
+        let store = AuthKeyStore(client: storage.client)
+        let pair = try XCTUnwrap(AuthKey.generate())
+        // One character changed: the key's checksum no longer matches.
+        let mistyped = pair.secretKey.dropLast() + (pair.secretKey.hasSuffix("A") ? "B" : "A")
+
+        let error = try XCTUnwrap(failure(store.add(name: "Laptop", secret: String(mistyped))))
+        XCTAssertTrue(error.message.hasPrefix("Invalid secret key"), error.message)
+        XCTAssertTrue(error.message.contains("checksum does not match"), error.message)
+        XCTAssertFalse(error.message.contains(mistyped), "the error must not repeat the secret")
+        // Something that is no key at all has no checksum to fail.
+        let other = try XCTUnwrap(failure(store.add(name: "Laptop", secret: "not-a-secret")))
+        XCTAssertFalse(other.message.contains("checksum"), other.message)
+        XCTAssertTrue(store.keys.isEmpty)
+    }
+
     func testAddPersistsAndReloadsWithDerivedPublicKeyIds() throws {
         // The fake's client closures hold it unowned, so keep it alive here.
         let storage = InMemoryKeychain()
