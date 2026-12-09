@@ -11,7 +11,7 @@ final class AuthKeyStoreTests: XCTestCase {
         let pair = try XCTUnwrap(AuthKey.generate(), "the FFI should generate a keypair")
 
         XCTAssertTrue(pair.secretKey.hasPrefix("mldsa87-sec:"))
-        XCTAssertTrue(pair.publicKeyId.hasPrefix("mldsa87-sha384:"))
+        XCTAssertTrue(pair.publicKeyId.hasPrefix("mldsa87-id:"))
         // The public key ID is derived, never stored — so deriving it again
         // must give the same answer.
         XCTAssertEqual(AuthKey.publicKeyId(forSecret: pair.secretKey), pair.publicKeyId)
@@ -22,7 +22,7 @@ final class AuthKeyStoreTests: XCTestCase {
         XCTAssertNil(AuthKey.publicKeyId(forSecret: "not-a-key"))
         // A public key ID is not a secret key.
         let pair = AuthKey.generate()
-        XCTAssertNil(AuthKey.publicKeyId(forSecret: pair?.publicKeyId ?? "mldsa87-sha384:x"))
+        XCTAssertNil(AuthKey.publicKeyId(forSecret: pair?.publicKeyId ?? "mldsa87-id:x"))
     }
 
     func testAddPersistsAndReloadsWithDerivedPublicKeyIds() throws {

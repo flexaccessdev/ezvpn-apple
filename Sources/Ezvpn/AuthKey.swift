@@ -2,7 +2,7 @@ import Foundation
 
 /// Client auth keypair primitives, via the Rust FFI. A secret key
 /// ("mldsa87-sec:…", an ML-DSA-87 key) authenticates the tunnel handshake; its
-/// public key ID ("mldsa87-sha384:…", the public key's SHA-384) is not a
+/// public key ID ("mldsa87-id:…", the public key's SHA-384 and a checksum) is not a
 /// secret — it's what the user adds to the server's authorized-clients file,
 /// and it's re-derived from the secret whenever needed rather than stored. The
 /// app's named key list lives in `AuthKeyStore`.

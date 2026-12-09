@@ -17,7 +17,7 @@ import TunnelCore
 /// the packet-tunnel provider resolves (see `AuthKeyKeychain`).
 @MainActor
 final class AuthKeyStore: ObservableObject {
-    /// One named keypair. `publicKeyId` ("mldsa87-sha384:…") is derived, not
+    /// One named keypair. `publicKeyId` ("mldsa87-id:…") is derived, not
     /// persisted.
     struct Key: Identifiable, Equatable {
         let id: String

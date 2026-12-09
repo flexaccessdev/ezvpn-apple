@@ -9,7 +9,7 @@ import AppKit
 /// The auth-key manager: the app's shared, named ML-DSA-87 keys, with generate,
 /// import (paste a secret from another device), rename, copy, and delete.
 /// Profiles pick one of these in the editor; a key's public key ID
-/// ("mldsa87-sha384:…") goes in the server's authorized-clients file. Public
+/// ("mldsa87-id:…") goes in the server's authorized-clients file. Public
 /// key IDs show unmasked (they are not secrets); secrets never render — export
 /// copies straight to the clipboard, behind a confirmation.
 ///

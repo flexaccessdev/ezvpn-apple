@@ -33,7 +33,7 @@ The Apple Network Extension owns the `utun` interface, routing, and IP/MTU confi
   format (`mldsa87-sec:` / `mldsa87-pub:`, the same one `flexaccess-keys` and
   flextunnel use), signing the connection's TLS session (an ML-KEM-1024 key
   exchange); the server accepts it only if the key's public key ID
-  (`mldsa87-sha384:…`, the public key's SHA-384) is in its
+  (`mldsa87-id:…`, the public key's SHA-384 and a checksum) is in its
   `authorized_clients_file`. Keys are generated in-app through the Rust FFI
   (`ezvpn_generate_client_key`) — never reimplemented in Swift — and live in one
   shared, named list (the *Auth Keys* screen, Keychain-backed) that profiles
