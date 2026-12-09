@@ -114,7 +114,7 @@ the core release; bump it by hand.
    in the profile editor): *Generate New Key…* mints an ML-DSA-87 keypair on this
    device, *Enter Existing Key…* takes an `mldsa87-sec:…` secret generated
    elsewhere (another device's *Copy Secret Key…*, or
-   `flexaccess-keys generate-auth-key`). Copy the key's public key ID
+   `flexaccess-keys generate-client-key`). Copy the key's public key ID
    (`mldsa87-id:…`: use *Copy Public Key ID*) into the server's
    `authorized_clients_file` — the server accepts the handshake only for keys
    listed there. One key can serve any
@@ -134,7 +134,7 @@ the core release; bump it by hand.
    - *Server node id* — the `ezvpn` server's iroh endpoint id.
    - *Server key fingerprint* — required; the `SHA384:…` fingerprint of the
      server's authentication key, as the server logs it at startup (or
-     `flexaccess-keys show-auth-key --private-key-file <server auth key> --fingerprint`).
+     `flexaccess-keys show-server-key --private-key-file <server auth key>`).
      The client connects only to a server that proves the key behind it.
    - *Auth key* — required; which key from the list authenticates this profile.
    - *Relay URLs* — optional custom relays; leave blank to use iroh defaults.
