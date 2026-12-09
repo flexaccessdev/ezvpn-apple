@@ -120,7 +120,7 @@ authentication key (`[auth] auth_key_file`), which the server also logs at
 startup. Print it from that key file with:
 
 ```bash
-flexaccess-keys show-auth-key --private-key-file ./vpn-server-auth.key --fingerprint
+flexaccess-keys show-server-key --private-key-file ./vpn-server-auth.key
 ```
 
 ### Connection states

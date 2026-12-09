@@ -304,7 +304,7 @@ struct KeysView: View {
 
     private static let importHelp = """
         Paste a secret key generated elsewhere — copied from another device, or \
-        by "flexaccess-keys generate-auth-key" — to reuse its identity.
+        by "flexaccess-keys generate-client-key" — to reuse its identity.
         """
 
     private static let deleteWarning = """
