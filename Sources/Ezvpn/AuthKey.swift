@@ -34,27 +34,53 @@ enum AuthKey {
         return Keypair(secretKey: secretKey, publicKeyId: publicKeyId)
     }
 
-    /// Why a secret is not a key, in the core's words (a mistyped character
-    /// fails the key's checksum, say), which never repeat the secret. `reason`
-    /// is nil for an empty secret, which the core is not asked about.
-    struct Refusal: Error, Equatable {
-        let reason: String?
+    /// What the core makes of a secret.
+    enum Check: Equatable {
+        /// A secret key, with its public key ID.
+        case valid(publicKeyId: String)
+        /// Not a key.
+        case refused(Refusal)
+        /// The check itself failed (the reason), which says nothing about the
+        /// secret: it may be a key.
+        case failed(String)
     }
 
-    /// The public key ID of `secret`, or why it isn't a valid secret key —
-    /// which also makes this the validator for pasted keys.
-    static func derivePublicKeyId(forSecret secret: String) -> Result<String, Refusal> {
-        guard !secret.isEmpty else { return .failure(Refusal(reason: nil)) }
+    /// Why the core refused a secret key.
+    enum Refusal: Equatable {
+        /// It has a secret key's shape and its checksum does not match.
+        case mistyped
+        /// It is not a secret key: another prefix, characters or length.
+        case malformed
+
+        var message: String {
+            switch self {
+            case .mistyped:
+                return "The secret key's checksum does not match: "
+                    + "check it for a mistyped character."
+            case .malformed:
+                return "Not a valid secret key (expected mldsa87-sec: "
+                    + "and 48 more characters)."
+            }
+        }
+    }
+
+    /// What the core makes of `secret`, which it trims first: its public key
+    /// ID, or which refusal it gets — that makes this the validator for
+    /// pasted keys. The core's return value says which; nothing is read out
+    /// of its message. A check that itself failed is `.failed`, never a
+    /// refusal, so a stored key is not taken for something that is no key.
+    static func check(secret: String) -> Check {
         var buf = [CChar](repeating: 0, count: bufferSize)
-        let ok = secret.withCString { ezvpn_client_public_key_id($0, &buf, buf.count) }
-        // Success writes the ID here, failure the reason.
-        let text = String(cString: buf)
-        guard ok == 1 else { return .failure(Refusal(reason: text.isEmpty ? nil : text)) }
-        return .success(text)
-    }
-
-    /// The public key ID of `secret`, or nil when it isn't a valid secret key.
-    static func publicKeyId(forSecret secret: String) -> String? {
-        try? derivePublicKeyId(forSecret: secret).get()
+        let status = secret.withCString { ezvpn_client_public_key_id($0, &buf, buf.count) }
+        let written = String(cString: buf)
+        switch status {
+        case 1: return .valid(publicKeyId: written)
+        case EZVPN_SECRET_KEY_MISTYPED: return .refused(.mistyped)
+        case EZVPN_SECRET_KEY_MALFORMED: return .refused(.malformed)
+        default:
+            let reason = written.trimmingCharacters(in: .whitespacesAndNewlines)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "."))
+            return .failed(reason.isEmpty ? "unknown error" : reason)
+        }
     }
 }
