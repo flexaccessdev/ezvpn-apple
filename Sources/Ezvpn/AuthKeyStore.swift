@@ -17,7 +17,7 @@ import TunnelCore
 /// the packet-tunnel provider resolves (see `AuthKeyKeychain`).
 @MainActor
 final class AuthKeyStore: ObservableObject {
-    /// One named keypair. `publicKeyId` ("mldsa87-sha384:…") is derived, not
+    /// One named keypair. `publicKeyId` ("mldsa87-id:…") is derived, not
     /// persisted.
     struct Key: Identifiable, Equatable {
         let id: String
@@ -119,8 +119,16 @@ final class AuthKeyStore: ObservableObject {
         case .failure(let error): return .failure(error)
         }
         let secret = rawSecret.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let publicKeyId = AuthKey.publicKeyId(forSecret: secret) else {
-            return .failure(.init(message: "Not a valid secret key (expected mldsa87-sec:…)."))
+        let publicKeyId: String
+        switch AuthKey.derivePublicKeyId(forSecret: secret) {
+        case .success(let derived):
+            publicKeyId = derived
+        case .failure(let refusal):
+            // The core's own reason when it gave one: it tells a mistyped
+            // character (the key's checksum) from something that is no key.
+            let message = refusal.reason.map { $0.prefix(1).uppercased() + $0.dropFirst() + "." }
+                ?? "Not a valid secret key (expected mldsa87-sec:…)."
+            return .failure(.init(message: message))
         }
         if let other = keys.first(where: { $0.publicKeyId == publicKeyId }) {
             return .failure(.init(message: "Key \"\(other.name)\" already holds this secret."))

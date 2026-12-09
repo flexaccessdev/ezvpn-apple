@@ -115,12 +115,12 @@ the core release; bump it by hand.
    device, *Enter Existing Key…* takes an `mldsa87-sec:…` secret generated
    elsewhere (another device's *Copy Secret Key…*, or
    `flexaccess-keys generate-auth-key`). Copy the key's public key ID
-   (`mldsa87-sha384:…`: use *Copy Public Key ID*) into the server's
+   (`mldsa87-id:…`: use *Copy Public Key ID*) into the server's
    `authorized_clients_file` — the server accepts the handshake only for keys
    listed there. One key can serve any
    number of profiles.
 
-   > **Copy only the `mldsa87-sha384:` public key ID into the server's
+   > **Copy only the `mldsa87-id:` public key ID into the server's
    > `authorized_clients_file`.** (On each connection the client sends its full
    > ML-DSA-87 public key and proof, but only after the server has proved its
    > own key.) The `mldsa87-sec:`
