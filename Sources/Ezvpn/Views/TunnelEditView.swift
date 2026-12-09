@@ -24,6 +24,12 @@ struct TunnelEditView: View {
     /// from the key list, so the picker comes up empty on purpose.
     @State private var missingKeyNotice: String?
 
+    /// The picker's row for no key picked.
+    private var emptyKeyChoice: String {
+        if !authKeys.keys.isEmpty { return "Choose a key…" }
+        return authKeys.readInFull ? "No keys yet" : "Keys not read"
+    }
+
     private var selectedKey: AuthKeyStore.Key? {
         authKeys.key(id: form.authKeyID)
     }
@@ -59,8 +65,7 @@ struct TunnelEditView: View {
                 }
                 LabeledField("Auth key") {
                     Picker("", selection: $form.authKeyID) {
-                        Text(authKeys.keys.isEmpty ? "No keys yet" : "Choose a key…")
-                            .tag("")
+                        Text(emptyKeyChoice).tag("")
                         ForEach(authKeys.keys) { key in
                             Text(key.name).tag(key.id)
                         }
@@ -87,6 +92,11 @@ struct TunnelEditView: View {
                     Text(missingKeyNotice)
                         .font(.footnote)
                         .foregroundStyle(.orange)
+                } else if let unread = authKeys.unread {
+                    // Not "no keys yet": what is stored was not all read.
+                    Text(unread.message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 Button("Manage keys…") { showingKeys = true }
             } header: {
@@ -203,8 +213,14 @@ struct TunnelEditView: View {
         // with no explanation.
         if !form.authKeyID.isEmpty, selectedKey == nil {
             form.authKeyID = ""
-            missingKeyNotice = "The auth key this profile used is no longer in "
-                + "the key list. Pick a key before saving."
+            // While the list was not read in full the key may be stored all
+            // the same, so it is not called gone.
+            missingKeyNotice = authKeys.readInFull
+                ? "The auth key this profile used is no longer in "
+                    + "the key list. Pick a key before saving."
+                : "The key list was not read in full, so the auth key this "
+                    + "profile uses is not listed. Pick another key to save with, "
+                    + "or leave the profile as it is."
         }
     }
 

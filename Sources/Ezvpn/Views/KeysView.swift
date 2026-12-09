@@ -28,15 +28,31 @@ struct KeysView: View {
     @State private var nameField = ""
     @State private var secretField = ""
     @State private var errorMessage: String?
+    @State private var showResetDialog = false
 
     var body: some View {
-        keyActionDialogs(addKeyAlerts(keyList))
+        resetDialog(keyActionDialogs(addKeyAlerts(keyList)))
     }
 
     @ViewBuilder
     private var keyList: some View {
         Group {
-            if store.keys.isEmpty {
+            if store.keys.isEmpty, let unread = store.unread {
+                // Not "no auth keys": what is stored was not read.
+                ContentUnavailableView {
+                    Label("Auth keys not read", systemImage: "key.slash")
+                } description: {
+                    Text(unread.message)
+                        .accessibilityIdentifier("keys.unread")
+                } actions: {
+                    if unread == .undecodable {
+                        Button("Reset Key List…", role: .destructive) {
+                            showResetDialog = true
+                        }
+                        .accessibilityIdentifier("keys.reset")
+                    }
+                }
+            } else if store.keys.isEmpty {
                 ContentUnavailableView {
                     Label("No auth keys", systemImage: "key")
                 } description: {
@@ -44,6 +60,14 @@ struct KeysView: View {
                 }
             } else {
                 List {
+                    // Some keys were read and one was not.
+                    if let unread = store.unread {
+                        Section {
+                            Text(unread.message)
+                                .font(.footnote)
+                                .accessibilityIdentifier("keys.unread")
+                        }
+                    }
                     Section {
                         ForEach(store.keys) { key in
                             row(key)
@@ -82,6 +106,8 @@ struct KeysView: View {
             } label: {
                 Label("Add key", systemImage: "plus")
             }
+            // Refused anyway while the list is not the whole stored one.
+            .disabled(!store.readInFull)
         }
         ToolbarItem(placement: .cancellationAction) {
             Button("Done") { dismiss() }
@@ -159,6 +185,25 @@ struct KeysView: View {
             }
     }
 
+    /// Discarding a stored list that cannot be decoded: the one way to keep
+    /// keys again, since the Keychain item outlives the app being deleted.
+    private func resetDialog<Content: View>(_ content: Content) -> some View {
+        content
+            .confirmationDialog(
+                "Reset the key list?",
+                isPresented: $showResetDialog,
+                titleVisibility: .visible
+            ) {
+                Button("Reset Key List", role: .destructive) {
+                    if let error = store.reset() {
+                        errorMessage = error.message
+                    }
+                }
+            } message: {
+                Text(Self.resetWarning)
+            }
+    }
+
     private func row(_ key: AuthKeyStore.Key) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
@@ -188,17 +233,20 @@ struct KeysView: View {
             } label: {
                 Label("Copy Secret Key…", systemImage: "square.and.arrow.up")
             }
+            // Both are writes, refused while the list is not read in full.
             Button {
                 nameField = key.name
                 renameTarget = key
             } label: {
                 Label("Rename…", systemImage: "pencil")
             }
+            .disabled(!store.readInFull)
             Button(role: .destructive) {
                 deleteTarget = key
             } label: {
                 Label("Delete…", systemImage: "trash")
             }
+            .disabled(!store.readInFull)
         } label: {
             Image(systemName: "ellipsis.circle")
                 .accessibilityLabel("Actions for \(key.name)")
@@ -239,6 +287,13 @@ struct KeysView: View {
     private static let emptyDescription = """
         Generate a key (or paste one from another device), then add its \
         public key ID to the server's authorized_clients file.
+        """
+
+    private static let resetWarning = """
+        What is stored can't be read as a key list, and is removed from this \
+        device. Add your keys again afterwards: enter the ones exported \
+        elsewhere, or generate new ones. Profiles already saved keep their own \
+        copy of the key they use.
         """
 
     private static let listFooter = """

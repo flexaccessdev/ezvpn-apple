@@ -14,31 +14,39 @@ final class AuthKeyStoreTests: XCTestCase {
         XCTAssertTrue(pair.publicKeyId.hasPrefix("mldsa87-id:"))
         // The public key ID is derived, never stored — so deriving it again
         // must give the same answer.
-        XCTAssertEqual(AuthKey.publicKeyId(forSecret: pair.secretKey), pair.publicKeyId)
+        XCTAssertEqual(
+            AuthKey.check(secret: pair.secretKey), .valid(publicKeyId: pair.publicKeyId))
+        // The core trims the secret first.
+        XCTAssertEqual(
+            AuthKey.check(secret: " \(pair.secretKey)\n"), .valid(publicKeyId: pair.publicKeyId))
     }
 
-    func testPublicKeyIdRejectsAnythingThatIsNotASecretKey() {
-        XCTAssertNil(AuthKey.publicKeyId(forSecret: ""))
-        XCTAssertNil(AuthKey.publicKeyId(forSecret: "not-a-key"))
-        // A public key ID is not a secret key.
-        let pair = AuthKey.generate()
-        XCTAssertNil(AuthKey.publicKeyId(forSecret: pair?.publicKeyId ?? "mldsa87-id:x"))
-    }
-
-    func testAddGivesTheCoresReasonForAMistypedSecret() throws {
-        let storage = InMemoryKeychain()
-        let store = AuthKeyStore(client: storage.client)
+    func testCheckSaysWhyTheCoreRefusesASecret() throws {
         let pair = try XCTUnwrap(AuthKey.generate())
         // One character changed: the key's checksum no longer matches.
         let mistyped = pair.secretKey.dropLast() + (pair.secretKey.hasSuffix("A") ? "B" : "A")
+        XCTAssertEqual(AuthKey.check(secret: String(mistyped)), .refused(.mistyped))
+
+        XCTAssertEqual(AuthKey.check(secret: ""), .refused(.malformed))
+        XCTAssertEqual(AuthKey.check(secret: "not-a-key"), .refused(.malformed))
+        // A public key ID is not a secret key, and neither is one cut short.
+        XCTAssertEqual(AuthKey.check(secret: pair.publicKeyId), .refused(.malformed))
+        XCTAssertEqual(
+            AuthKey.check(secret: String(pair.secretKey.dropLast())), .refused(.malformed))
+    }
+
+    func testAddSaysWhetherARefusedSecretWasMistyped() throws {
+        let storage = InMemoryKeychain()
+        let store = AuthKeyStore(client: storage.client)
+        let pair = try XCTUnwrap(AuthKey.generate())
+        let mistyped = pair.secretKey.dropLast() + (pair.secretKey.hasSuffix("A") ? "B" : "A")
 
         let error = try XCTUnwrap(failure(store.add(name: "Laptop", secret: String(mistyped))))
-        XCTAssertTrue(error.message.hasPrefix("Invalid secret key"), error.message)
-        XCTAssertTrue(error.message.contains("checksum does not match"), error.message)
+        XCTAssertEqual(error.message, AuthKey.Refusal.mistyped.message)
         XCTAssertFalse(error.message.contains(mistyped), "the error must not repeat the secret")
         // Something that is no key at all has no checksum to fail.
         let other = try XCTUnwrap(failure(store.add(name: "Laptop", secret: "not-a-secret")))
-        XCTAssertFalse(other.message.contains("checksum"), other.message)
+        XCTAssertEqual(other.message, AuthKey.Refusal.malformed.message)
         XCTAssertTrue(store.keys.isEmpty)
     }
 
@@ -125,9 +133,107 @@ final class AuthKeyStoreTests: XCTestCase {
             delete: { _ in writes += 1; return errSecSuccess }))
         let pair = try XCTUnwrap(AuthKey.generate())
 
+        guard case .keychain = store.unread else {
+            return XCTFail("a Keychain error should leave the list unread")
+        }
         XCTAssertNotNil(failure(store.add(name: "Laptop", secret: pair.secretKey)))
         XCTAssertTrue(store.keys.isEmpty)
+        // Its keys may be fine, so it is not one to reset either.
+        XCTAssertNil(store.reset())
+        XCTAssertFalse(store.readInFull)
         XCTAssertEqual(writes, 0)
+    }
+
+    /// A list read with a record the core refuses: that record is no key, so
+    /// it is dropped and the pruned list is written back.
+    func testARefusedRecordIsDroppedFromTheStoredList() throws {
+        let storage = InMemoryKeychain()
+        let client = storage.client
+        let good = try XCTUnwrap(AuthKey.generate())
+        let other = try XCTUnwrap(AuthKey.generate())
+        let seeded = AuthKeyStore(client: client)
+        let kept = try unwrapSuccess(seeded.add(name: "Kept", secret: good.secretKey))
+        let dropped = try unwrapSuccess(seeded.add(name: "Dropped", secret: other.secretKey))
+
+        // The second record is refused on the next read.
+        let store = AuthKeyStore(client: client) { secret in
+            secret == other.secretKey ? .refused(.mistyped) : AuthKey.check(secret: secret)
+        }
+        XCTAssertTrue(store.readInFull)
+        XCTAssertEqual(store.keys.map(\.id), [kept.id])
+        // It is gone from what is stored, not only from this view of it.
+        XCTAssertEqual(AuthKeyStore(client: client).keys.map(\.id), [kept.id])
+        XCTAssertNil(AuthKeyStore(client: client).key(id: dropped.id))
+    }
+
+    /// A check that failed says nothing about its record: the key stays
+    /// stored, the ones that did check stay usable, and no write goes over
+    /// the list until it is read in full.
+    func testAFailedCheckLeavesTheStoredListAlone() throws {
+        let storage = InMemoryKeychain()
+        let client = storage.client
+        let good = try XCTUnwrap(AuthKey.generate())
+        let unchecked = try XCTUnwrap(AuthKey.generate())
+        let seeded = AuthKeyStore(client: client)
+        let kept = try unwrapSuccess(seeded.add(name: "Kept", secret: good.secretKey))
+        let other = try unwrapSuccess(seeded.add(name: "Unchecked", secret: unchecked.secretKey))
+
+        let store = AuthKeyStore(client: client) { secret in
+            secret == unchecked.secretKey
+                ? .failed("the key library failed") : AuthKey.check(secret: secret)
+        }
+        XCTAssertEqual(store.unread, .check("the key library failed"))
+        XCTAssertEqual(store.keys.map(\.id), [kept.id])
+        XCTAssertEqual(store.key(id: kept.id)?.secret, good.secretKey)
+
+        // Every write is refused, with the reason, and nothing changes.
+        let fresh = try XCTUnwrap(AuthKey.generate())
+        let refused = try XCTUnwrap(failure(store.add(name: "New", secret: fresh.secretKey)))
+        XCTAssertEqual(refused.message, AuthKeyStore.Unread.check("the key library failed").message)
+        XCTAssertNotNil(store.rename(id: kept.id, to: "Renamed"))
+        XCTAssertNotNil(store.delete(id: kept.id))
+        XCTAssertEqual(store.keys.map(\.name), ["Kept"])
+        XCTAssertNil(store.reset(), "only an undecodable list is reset")
+        XCTAssertEqual(store.unread, .check("the key library failed"))
+
+        // Both keys are still stored: the next read, whose checks work, has them.
+        XCTAssertEqual(
+            Set(AuthKeyStore(client: client).keys.map(\.id)), [kept.id, other.id])
+    }
+
+    /// A pasted key whose check failed is not added, and is not called invalid.
+    func testAddDoesNotCallAKeyInvalidWhenItsCheckFailed() throws {
+        let storage = InMemoryKeychain()
+        let store = AuthKeyStore(client: storage.client) { _ in .failed("out of memory") }
+        let pair = try XCTUnwrap(AuthKey.generate())
+
+        let error = try XCTUnwrap(failure(store.add(name: "Laptop", secret: pair.secretKey)))
+        XCTAssertEqual(error.message, "The key could not be checked: out of memory.")
+        XCTAssertTrue(store.keys.isEmpty)
+        XCTAssertTrue(AuthKeyStore(client: storage.client).keys.isEmpty)
+    }
+
+    /// What is stored is not a key list and never will be: it counts as
+    /// unread, not as empty, until it is reset — the one write that goes over it.
+    func testAnUndecodableListIsUnreadUntilItIsReset() throws {
+        let storage = InMemoryKeychain()
+        let client = storage.client
+        _ = try AuthKeyKeychain.store(
+            "not a key list",
+            account: AuthKeyKeychain.keyListAccount,
+            service: AuthKeyKeychain.keyListService,
+            client: client)
+
+        let store = AuthKeyStore(client: client)
+        XCTAssertEqual(store.unread, .undecodable)
+        let pair = try XCTUnwrap(AuthKey.generate())
+        XCTAssertNotNil(failure(store.add(name: "Laptop", secret: pair.secretKey)))
+        XCTAssertEqual(AuthKeyStore(client: client).unread, .undecodable)
+
+        XCTAssertNil(store.reset())
+        XCTAssertTrue(store.readInFull)
+        let added = try unwrapSuccess(store.add(name: "Laptop", secret: pair.secretKey))
+        XCTAssertEqual(AuthKeyStore(client: client).keys.map(\.id), [added.id])
     }
 
     private func unwrapSuccess(
