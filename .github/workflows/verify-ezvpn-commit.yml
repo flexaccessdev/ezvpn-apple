@@ -29,7 +29,7 @@ permissions:
 jobs:
   verify:
     name: Verify (build against pinned ezvpn commit)
-    runs-on: macos-latest
+    runs-on: macvm
     timeout-minutes: 90
     env:
       # Link the locally built xcframework (../ezvpn/dist/apple) via the committed

@@ -9,7 +9,7 @@ permissions:
 jobs:
   validate:
     name: Validate (tests)
-    runs-on: macos-latest
+    runs-on: macvm
     timeout-minutes: 60
     steps:
       - name: Check out repository

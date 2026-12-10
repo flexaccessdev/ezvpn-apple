@@ -97,7 +97,7 @@ jobs:
   build-macos:
     needs: setup
     name: Build notarized macOS DMG
-    runs-on: macos-latest
+    runs-on: macvm
     timeout-minutes: 90
     steps:
       - name: Check out repository
