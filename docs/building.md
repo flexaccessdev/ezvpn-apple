@@ -101,8 +101,8 @@ the core release; bump it by hand.
    > - **Run from `/Applications`.** `scripts/run-macos.sh --install` copies the
    >   built app to `/Applications/ezvpn.app` and launches it from there.
    >
-   > Either way, approve the extension in *System Settings → Privacy & Security*
-   > on first activation.
+   > Either way, approve the extension in *System Settings → General → Login
+   > Items & Extensions* on first activation.
    >
    > **Iterating on extension code:** `sysextd` will not replace an installed
    > extension that has the same version, so the old binary silently keeps

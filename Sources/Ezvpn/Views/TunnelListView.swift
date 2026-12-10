@@ -198,9 +198,9 @@ private struct SystemExtensionBanner: View {
     }
 
     private func openSystemSettings() {
-        // System Settings surfaces the extension-approval control (General ›
-        // Login Items & Extensions on recent macOS, Privacy & Security on
-        // older). Open the app; the exact pane varies by version.
+        // The extension is approved in System Settings under General › Login
+        // Items & Extensions (macOS 15, the deployment target, and later).
+        // Open the app at its top level rather than a pane URL.
         if let url = URL(string: "x-apple.systempreferences:") {
             NSWorkspace.shared.open(url)
         }
