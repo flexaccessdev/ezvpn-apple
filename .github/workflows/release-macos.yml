@@ -139,11 +139,6 @@ jobs:
           EOF
 
       - name: Import Developer ID signing certificate
-        # GitHub's runners only. A self-hosted runner (macvm) signs with the
-        # Developer ID identity in its login keychain, set up once for codesign
-        # without a prompt (devtools claude/github-runners.md); a second copy in
-        # a throwaway keychain there fails codesign with errSecInternalComponent.
-        if: runner.environment == 'github-hosted'
         env:
           CERT_P12: ${{ secrets.DEVELOPER_ID_CERT_P12 }}
           CERT_PASSWORD: ${{ secrets.DEVELOPER_ID_CERT_PASSWORD }}
@@ -210,6 +205,7 @@ jobs:
           # ~/Library one: a clean build each run, gone with the job.
           scripts/create-archive-macos.sh \
             --derived-data-path "$RUNNER_TEMP/DerivedData-Archive" \
+            --keychain "$RUNNER_TEMP/app-signing.keychain-db" \
             --key "$RUNNER_TEMP/keys/AuthKey.p8" \
             --key-id "$ASC_API_KEY_ID" \
             --issuer "$ASC_API_ISSUER_ID"
