@@ -48,6 +48,12 @@ Options:
                               the build incremental. CI passes a directory of
                               the job's, for a clean build that leaves nothing
                               behind.
+      --keychain PATH         Sign with the Developer ID identity in this keychain
+                              only (method=developer-id), instead of whichever
+                              keychain in the search list has it first. CI imports
+                              the identity into a throwaway keychain and passes it,
+                              so a copy in the runner's login keychain, locked in
+                              the job's session, is never picked.
 
 Notarization credentials (required for method=developer-id unless --skip-notarize).
 Use ONE of:
@@ -82,7 +88,8 @@ to Xcode.
 
 Environment overrides:
   TEAM_ID, CONFIGURATION, METHOD, ARCHIVE_PATH, EXPORT_PATH, DMG_PATH,
-  DERIVED_DATA_PATH, NOTARY_PROFILE, NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER
+  DERIVED_DATA_PATH, SIGNING_KEYCHAIN, NOTARY_PROFILE, NOTARY_KEY, NOTARY_KEY_ID,
+  NOTARY_ISSUER
 USAGE
 }
 
@@ -98,6 +105,7 @@ ARCHIVE_PATH="${ARCHIVE_PATH:-$PROJECT_ROOT/build/${APP_NAME}-macos.xcarchive}"
 EXPORT_PATH="${EXPORT_PATH:-$PROJECT_ROOT/build/export-macos}"
 DMG_PATH="${DMG_PATH:-}"
 DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-}"
+SIGNING_KEYCHAIN="${SIGNING_KEYCHAIN:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
 NOTARY_KEY="${NOTARY_KEY:-}"
 NOTARY_KEY_ID="${NOTARY_KEY_ID:-}"
@@ -113,6 +121,7 @@ while [[ $# -gt 0 ]]; do
     -o|--export-path)    [[ $# -ge 2 ]] || die "$1 requires a value"; EXPORT_PATH="$2"; shift 2 ;;
     -d|--dmg-path)       [[ $# -ge 2 ]] || die "$1 requires a value"; DMG_PATH="$2"; shift 2 ;;
     --derived-data-path) [[ $# -ge 2 ]] || die "$1 requires a value"; DERIVED_DATA_PATH="$2"; shift 2 ;;
+    --keychain)          [[ $# -ge 2 ]] || die "$1 requires a value"; SIGNING_KEYCHAIN="$2"; shift 2 ;;
     --notary-profile)    [[ $# -ge 2 ]] || die "$1 requires a value"; NOTARY_PROFILE="$2"; shift 2 ;;
     --key)               [[ $# -ge 2 ]] || die "$1 requires a value"; NOTARY_KEY="$2"; shift 2 ;;
     --key-id)            [[ $# -ge 2 ]] || die "$1 requires a value"; NOTARY_KEY_ID="$2"; shift 2 ;;
@@ -197,11 +206,22 @@ if [[ -n "$NOTARY_KEY" && -n "$NOTARY_KEY_ID" && -n "$NOTARY_ISSUER" ]]; then
   )
 fi
 
+# With --keychain, codesign (here and in the archive's build settings) looks the
+# identity up in that keychain alone.
+KEYCHAIN_ARGS=()
+ARCHIVE_SIGN_ARGS=()
+if [[ -n "$SIGNING_KEYCHAIN" ]]; then
+  [[ "$METHOD" == "developer-id" ]] || die "--keychain applies to method=developer-id only"
+  [[ -f "$SIGNING_KEYCHAIN" ]] || die "--keychain file not found: $SIGNING_KEYCHAIN"
+  KEYCHAIN_ARGS=(--keychain "$SIGNING_KEYCHAIN")
+  ARCHIVE_SIGN_ARGS=(OTHER_CODE_SIGN_FLAGS="--keychain $SIGNING_KEYCHAIN")
+fi
+
 # Fail fast, before the long archive step, if the Developer ID certificate is
 # missing. The two named provisioning profiles project.yml pins need no check:
 # -allowProvisioningUpdates downloads manually managed profiles on demand.
 if [[ "$METHOD" == "developer-id" ]]; then
-  SIGN_IDENTITY="$(/usr/bin/security find-identity -v -p codesigning | \
+  SIGN_IDENTITY="$(/usr/bin/security find-identity -v -p codesigning ${SIGNING_KEYCHAIN:+"$SIGNING_KEYCHAIN"} | \
     /usr/bin/awk -v team="($TEAM_ID)" '/Developer ID Application/ && index($0, team) { print $2; exit }')"
   [[ -n "$SIGN_IDENTITY" ]] || die "no 'Developer ID Application' certificate for team $TEAM_ID in the keychain — create one in Xcode › Settings › Accounts › Manage Certificates"
 fi
@@ -257,6 +277,7 @@ xcodebuild archive \
   ${DERIVED_DATA_ARGS[@]+"${DERIVED_DATA_ARGS[@]}"} \
   -allowProvisioningUpdates \
   ${PROFILE_AUTH_ARGS[@]+"${PROFILE_AUTH_ARGS[@]}"} \
+  ${ARCHIVE_SIGN_ARGS[@]+"${ARCHIVE_SIGN_ARGS[@]}"} \
   DEVELOPMENT_TEAM="$TEAM_ID"
 
 /bin/mkdir -p "$EXPORT_PATH"
@@ -340,7 +361,8 @@ printf '  dmg: %s\n' "$DMG_PATH"
 
 # Sign the disk image itself (not just the app inside) so Gatekeeper's
 # primary-signature assessment of the .dmg passes.
-/usr/bin/codesign --force --timestamp --sign "$SIGN_IDENTITY" "$DMG_PATH"
+/usr/bin/codesign --force --timestamp --sign "$SIGN_IDENTITY" \
+  ${KEYCHAIN_ARGS[@]+"${KEYCHAIN_ARGS[@]}"} "$DMG_PATH"
 
 echo "Notarizing (this uploads to Apple and waits for the result)…"
 /usr/bin/xcrun notarytool submit "$DMG_PATH" "${NOTARY_ARGS[@]}" --wait
