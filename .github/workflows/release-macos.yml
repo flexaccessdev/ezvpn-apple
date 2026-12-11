@@ -51,11 +51,11 @@ jobs:
           versions="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"?([0-9.]+)"?.*/\1/p' project.yml | sort -u)"
           builds="$(sed -nE 's/^[[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*"?([0-9]+)"?.*/\1/p' project.yml | sort -u)"
           [[ -n "$versions" && "$(wc -l <<<"$versions")" -eq 1 ]] || {
-            echo "::error::project.yml must declare exactly one MARKETING_VERSION across targets (found: $(echo $versions))"
+            echo "::error::project.yml must declare exactly one MARKETING_VERSION across targets (found: $(paste -sd" " - <<<"$versions"))"
             exit 1
           }
           [[ -n "$builds" && "$(wc -l <<<"$builds")" -eq 1 ]] || {
-            echo "::error::project.yml must declare exactly one CURRENT_PROJECT_VERSION across targets (found: $(echo $builds))"
+            echo "::error::project.yml must declare exactly one CURRENT_PROJECT_VERSION across targets (found: $(paste -sd" " - <<<"$builds"))"
             exit 1
           }
           version="$versions"
@@ -159,8 +159,13 @@ jobs:
           security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security import "$CERT_PATH" -P "$CERT_PASSWORD" -f pkcs12 -k "$KEYCHAIN" \
             -T /usr/bin/codesign -T /usr/bin/xcodebuild -T /usr/bin/security
-          # Prepend our keychain to the search list, preserving the existing ones.
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | sed 's/"//g')
+          # Prepend our keychain to the search list, preserving the existing ones
+          # (one quoted path per line; a path may hold spaces).
+          existing=()
+          while IFS= read -r k; do
+            [[ -n "$k" ]] && existing+=("$k")
+          done < <(security list-keychains -d user | sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//')
+          security list-keychains -d user -s "$KEYCHAIN" ${existing[@]+"${existing[@]}"}
 
           # Confirm a full signing identity (certificate AND private key) landed
           # before touching its ACL: set-key-partition-list otherwise fails with
@@ -224,14 +229,6 @@ jobs:
         run: |
           security delete-keychain "$RUNNER_TEMP/app-signing.keychain-db" 2>/dev/null || true
           rm -f "$RUNNER_TEMP/keys/AuthKey.p8" "$RUNNER_TEMP/developer-id.p12" || true
-
-      - name: Empty the workspace (self-hosted runner)
-        # A self-hosted runner keeps the workspace after the job. devtools'
-        # claude/github-runners.md, "Cleanup and concurrent jobs".
-        if: always() && runner.environment == 'self-hosted'
-        run: |
-          find "$GITHUB_WORKSPACE" -mindepth 1 -maxdepth 1 -exec rm -rf {} + ||
-            echo "::warning::could not empty the workspace"
 
   publish-release:
     needs: [setup, build-macos]
