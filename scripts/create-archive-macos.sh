@@ -41,6 +41,13 @@ Options:
   -d, --dmg-path PATH         Output .dmg. Defaults to ./build/${APP_NAME}.dmg (unversioned,
                               like the sibling repos' release assets; the release
                               tag carries the version).
+      --derived-data-path PATH
+                              Derived data directory for the archive build.
+                              Defaults to Xcode's own, under
+                              ~/Library/Developer/Xcode/DerivedData, which keeps
+                              the build incremental. CI passes a directory of
+                              the job's, for a clean build that leaves nothing
+                              behind.
 
 Notarization credentials (required for method=developer-id unless --skip-notarize).
 Use ONE of:
@@ -75,7 +82,7 @@ to Xcode.
 
 Environment overrides:
   TEAM_ID, CONFIGURATION, METHOD, ARCHIVE_PATH, EXPORT_PATH, DMG_PATH,
-  NOTARY_PROFILE, NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER
+  DERIVED_DATA_PATH, NOTARY_PROFILE, NOTARY_KEY, NOTARY_KEY_ID, NOTARY_ISSUER
 USAGE
 }
 
@@ -90,6 +97,7 @@ METHOD="${METHOD:-developer-id}"
 ARCHIVE_PATH="${ARCHIVE_PATH:-$PROJECT_ROOT/build/${APP_NAME}-macos.xcarchive}"
 EXPORT_PATH="${EXPORT_PATH:-$PROJECT_ROOT/build/export-macos}"
 DMG_PATH="${DMG_PATH:-}"
+DERIVED_DATA_PATH="${DERIVED_DATA_PATH:-}"
 NOTARY_PROFILE="${NOTARY_PROFILE:-}"
 NOTARY_KEY="${NOTARY_KEY:-}"
 NOTARY_KEY_ID="${NOTARY_KEY_ID:-}"
@@ -104,6 +112,7 @@ while [[ $# -gt 0 ]]; do
     -a|--archive-path)   [[ $# -ge 2 ]] || die "$1 requires a value"; ARCHIVE_PATH="$2"; shift 2 ;;
     -o|--export-path)    [[ $# -ge 2 ]] || die "$1 requires a value"; EXPORT_PATH="$2"; shift 2 ;;
     -d|--dmg-path)       [[ $# -ge 2 ]] || die "$1 requires a value"; DMG_PATH="$2"; shift 2 ;;
+    --derived-data-path) [[ $# -ge 2 ]] || die "$1 requires a value"; DERIVED_DATA_PATH="$2"; shift 2 ;;
     --notary-profile)    [[ $# -ge 2 ]] || die "$1 requires a value"; NOTARY_PROFILE="$2"; shift 2 ;;
     --key)               [[ $# -ge 2 ]] || die "$1 requires a value"; NOTARY_KEY="$2"; shift 2 ;;
     --key-id)            [[ $# -ge 2 ]] || die "$1 requires a value"; NOTARY_KEY_ID="$2"; shift 2 ;;
@@ -197,6 +206,11 @@ if [[ "$METHOD" == "developer-id" ]]; then
   [[ -n "$SIGN_IDENTITY" ]] || die "no 'Developer ID Application' certificate for team $TEAM_ID in the keychain — create one in Xcode › Settings › Accounts › Manage Certificates"
 fi
 
+DERIVED_DATA_ARGS=()
+if [[ -n "$DERIVED_DATA_PATH" ]]; then
+  DERIVED_DATA_ARGS=(-derivedDataPath "$DERIVED_DATA_PATH")
+fi
+
 /bin/mkdir -p "$(/usr/bin/dirname "$ARCHIVE_PATH")"
 
 # Guard against a mistyped or externally-pointed output path (these are
@@ -240,6 +254,7 @@ xcodebuild archive \
   -destination "generic/platform=macOS" \
   -sdk macosx \
   -archivePath "$ARCHIVE_PATH" \
+  ${DERIVED_DATA_ARGS[@]+"${DERIVED_DATA_ARGS[@]}"} \
   -allowProvisioningUpdates \
   ${PROFILE_AUTH_ARGS[@]+"${PROFILE_AUTH_ARGS[@]}"} \
   DEVELOPMENT_TEAM="$TEAM_ID"
