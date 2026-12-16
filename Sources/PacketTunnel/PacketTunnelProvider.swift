@@ -374,6 +374,14 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                     completionHandler(Self.error("tunnel stopped during setup"))
                     return
                 }
+                // A network overlap may have cancelled the tunnel meanwhile,
+                // with the OS yet to call stopTunnel.
+                if self.stopRequested {
+                    ezvpn_stop(handle)
+                    self.handle = nil
+                    completionHandler(Self.error("tunnel stopped during setup"))
+                    return
+                }
                 if let error {
                     os_log("setTunnelNetworkSettings failed: %{public}@",
                            log: self.log, type: .error, error.localizedDescription)
