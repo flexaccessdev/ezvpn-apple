@@ -4,7 +4,7 @@ import Darwin
 /// running, non-loopback interface. Point-to-point links (cellular) carry no
 /// on-link subnet to conflict with and are skipped by `localNetworks()`.
 public struct LocalNetwork {
-    /// Interface name (e.g. "en0"), for the refusal message.
+    /// Interface name (e.g. "en0"), for the conflict message.
     public let interface: String
     /// Address bytes in network order: 4 (IPv4) or 16 (IPv6).
     public let bytes: [UInt8]
@@ -62,7 +62,8 @@ public func localNetworks() -> [LocalNetwork] {
 }
 
 /// The first configured split-tunnel prefix that overlaps a network the
-/// device is currently on, rendered as a refusal message; nil when clear.
+/// device is currently on, rendered as the reason the tunnel cannot run there;
+/// nil when clear.
 /// Malformed CIDRs are skipped here — the caller drops them from the applied
 /// route set anyway. `localNetworks` defaults to the live interface list; it
 /// is a parameter so the logic is testable with a fixed fixture.
@@ -77,7 +78,7 @@ public func splitTunnelConflict(
             guard let (bytes, prefix) = parseCIDR(cidr, family: family) else { continue }
             for local in locals where local.bytes.count == byteCount {
                 if prefixesOverlap(bytes, prefix, local.bytes, local.prefix) {
-                    return "refusing to start: split-tunnel route \(cidr) overlaps "
+                    return "split-tunnel route \(cidr) overlaps "
                         + "current network \(cidrDescription(local.bytes, local.prefix)) "
                         + "on \(local.interface)"
                 }
