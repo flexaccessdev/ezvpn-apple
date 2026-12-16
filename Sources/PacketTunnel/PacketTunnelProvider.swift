@@ -38,8 +38,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// WireGuard app uses. Accessed on `workQueue` only.
     private var runtimeConfig: [String: Any]?
 
-    /// Set when `stopTunnel` runs while `ezvpn_connect` is still in flight
-    /// (there is no handle to stop yet). The connect path checks it once the
+    /// Set when `stopTunnel` runs, or a network overlap cancels the tunnel,
+    /// possibly while `ezvpn_connect` is still in flight (there is no handle
+    /// to stop yet). The connect path checks it once the
     /// handshake returns and tears down instead of proceeding. Accessed on
     /// `workQueue` only.
     private var stopRequested = false
@@ -403,9 +404,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 }
                 os_log("tunnel running on fd %d", log: self.log, type: .info, fd)
                 self.runtimeConfig = runtime
-                // The network may have changed since startTunnel's check, or
-                // while reconnectAfresh was replacing the handle (path updates
-                // are ignored without one).
+                // The network may have changed since startTunnel's check: the
+                // monitor only starts below.
                 if let conflict = self.currentConflict() {
                     os_log("not starting the tunnel: %{public}@",
                            log: self.log, type: .error, conflict)
@@ -465,6 +465,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             self.connectAndStart(params) { [weak self] error in
                 guard let self else { return }
                 self.workQueue.async {
+                    // Already ending: keep the reason it was cancelled with.
+                    guard !self.stopRequested else { return }
                     if let error {
                         os_log("reconnect failed: %{public}@", log: self.log, type: .error,
                                error.localizedDescription)
@@ -494,11 +496,12 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// routing a subnet the device is on into the tunnel cuts off its hosts,
     /// the gateway carrying the tunnel's own traffic included, which is why
     /// `startTunnel` refuses it too. Checked on every update, since a network's
-    /// addresses can arrive after the network itself. Cancelling goes through
+    /// addresses can arrive after the network itself, and also while
+    /// `reconnectAfresh` is replacing the handle, since the routes stay
+    /// installed meanwhile. Cancelling goes through
     /// the OS, which calls `stopTunnel` for the actual teardown and surfaces the
     /// reason to the app through `fetchLastDisconnectError`.
     private func handlePathUpdate(_ path: Network.NWPath) {
-        guard handle != nil else { return }
         guard let conflict = currentConflict() else {
             os_log("network path: %{public}@", log: log, type: .info,
                    Self.pathDescription(path))
@@ -506,7 +509,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         os_log("disconnecting: %{public}@", log: log, type: .error, conflict)
         // Stop watching before cancelling: teardown itself perturbs the path,
-        // and one cancel is enough.
+        // and one cancel is enough. A reconnect in flight must not publish a
+        // new handle either.
+        stopRequested = true
         networkMonitor?.cancel()
         networkMonitor = nil
         cancelTunnelWithError(Self.error("disconnected: \(conflict)"))
