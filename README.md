@@ -60,13 +60,18 @@ The Apple Network Extension owns the `utun` interface, routing, and IP/MTU confi
 - ✅ On macOS, a native menu-bar icon provides quick profile connect/disconnect,
   main-window, and quit actions. Closing the main window removes the Dock icon
   while leaving the menu-bar controls running; reopening restores both.
-- ✅ Disconnect on network change: any change to the physical network (Wi-Fi ↔
-  cellular, different Wi-Fi, network lost) cancels the tunnel rather than trying
-  to migrate the QUIC session across it — reconnect manually on the new network.
-- ✅ Refuses to start when a configured split-tunnel route overlaps the local
-  network's subnet (e.g. routing `192.168.0.0/16` while on a `192.168.1.0/24`
-  Wi-Fi): capturing the on-link subnet would cut off the LAN, including the
-  gateway carrying the tunnel's own underlay traffic.
+- ✅ Stays connected across network changes: when the physical network changes
+  (Wi-Fi ↔ cellular, different Wi-Fi, network lost and back) the tunnel stays up
+  and the core moves the QUIC session to the new network, or reconnects it in
+  place if it was lost meanwhile.
+- ✅ Refuses a network that a configured split-tunnel route overlaps (e.g.
+  routing `192.168.0.0/16` while on a `192.168.1.0/24` Wi-Fi): capturing the
+  on-link subnet would cut off the LAN, including the gateway carrying the
+  tunnel's own underlay traffic. The tunnel does not start on such a network,
+  and disconnects with the reason when the device moves onto one. It then stays
+  off: leaving that network does not bring it back, so connect again by hand. A
+  standby state that resumes on its own is on the
+  [core roadmap](https://github.com/flexaccessdev/ezvpn/blob/main/docs/Roadmap.md).
 - ✅ Debug: while connected, the app shows the *applied* interface state —
   assigned addresses, tunnel routes, active bypass (excluded) routes, and on
   iOS, DNS settings — queried live from the tunnel process over the WireGuard-style
@@ -132,7 +137,7 @@ flexaccess-keys show-server-key --private-key-file ./vpn-server-auth.key
 | Reconnecting… | The session was lost and is being re-established in place, or the server changed its network settings and the tunnel is connecting afresh. |
 | Waiting… | Queued behind another profile that is still disconnecting. |
 | Disconnecting… | Taking the tunnel down. |
-| Disconnected | Not connected. If the tunnel ended on its own, the reason is shown in red below. |
+| Disconnected | Not connected. If the tunnel ended on its own, the reason is shown in red below. It does not reconnect by itself from here, including after a network overlap. |
 
 ## Releases
 

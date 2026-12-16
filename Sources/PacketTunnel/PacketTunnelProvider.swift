@@ -38,21 +38,19 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// WireGuard app uses. Accessed on `workQueue` only.
     private var runtimeConfig: [String: Any]?
 
-    /// Set when `stopTunnel` runs while `ezvpn_connect` is still in flight
-    /// (there is no handle to stop yet). The connect path checks it once the
+    /// Set when `stopTunnel` runs, or a network overlap cancels the tunnel,
+    /// possibly while `ezvpn_connect` is still in flight (there is no handle
+    /// to stop yet). The connect path checks it once the
     /// handshake returns and tears down instead of proceeding. Accessed on
     /// `workQueue` only.
     private var stopRequested = false
 
-    /// Watches the physical network while the tunnel runs (same shape as
-    /// WireGuardAdapter's monitor, but simpler policy): any change to the
-    /// underlay — Wi-Fi ↔ cellular, different Wi-Fi, network lost — cancels the
-    /// tunnel instead of trying to migrate the QUIC session across it. The user
-    /// reconnects on the new network. Accessed on `workQueue` only.
+    /// Watches the physical network while the tunnel runs. The tunnel stays up
+    /// across a change — Wi-Fi ↔ cellular, different Wi-Fi, network lost — and
+    /// the Rust core moves the session to the new network or reconnects it in
+    /// place; only a network whose subnet a split-tunnel route overlaps ends it
+    /// (see `handlePathUpdate`). Accessed on `workQueue` only.
     private var networkMonitor: NWPathMonitor?
-    /// Fingerprint of the physical path at tunnel start, captured from the
-    /// monitor's initial callback; a later mismatch is a network change.
-    private var networkPathKey: String?
 
     /// The inputs of the last `connectAndStart`, kept so a `RECONFIGURE`
     /// event (the server handed back different network settings on an
@@ -150,8 +148,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // tunnel would cut off on-link hosts — including the gateway carrying
         // the tunnel's own underlay traffic.
         if let conflict = splitTunnelConflict(routes: routes, routes6: routes6) {
-            os_log("%{public}@", log: log, type: .error, conflict)
-            completionHandler(Self.error(conflict))
+            os_log("refusing to start: %{public}@", log: log, type: .error, conflict)
+            completionHandler(Self.error("refusing to start: \(conflict)"))
             return
         }
 
@@ -376,6 +374,14 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                     completionHandler(Self.error("tunnel stopped during setup"))
                     return
                 }
+                // A network overlap may have cancelled the tunnel meanwhile,
+                // with the OS yet to call stopTunnel.
+                if self.stopRequested {
+                    ezvpn_stop(handle)
+                    self.handle = nil
+                    completionHandler(Self.error("tunnel stopped during setup"))
+                    return
+                }
                 if let error {
                     os_log("setTunnelNetworkSettings failed: %{public}@",
                            log: self.log, type: .error, error.localizedDescription)
@@ -406,22 +412,18 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 }
                 os_log("tunnel running on fd %d", log: self.log, type: .info, fd)
                 self.runtimeConfig = runtime
-                if let monitor = self.networkMonitor {
-                    // A reconnect (reconnectAfresh) keeps the monitor, but
-                    // handlePathUpdate drops updates while the handle is being
-                    // replaced; catch a network change that happened meanwhile.
-                    let key = Self.pathKey(monitor.currentPath)
-                    if let baseline = self.networkPathKey, key != baseline {
-                        os_log("network changed during reconnect (%{public}@ -> %{public}@)",
-                               log: self.log, type: .info, baseline, key)
-                        monitor.cancel()
-                        self.networkMonitor = nil
-                        completionHandler(Self.error("network changed, disconnected"))
-                        return
-                    }
-                } else {
-                    self.startNetworkMonitor()
+                // The network may have changed since startTunnel's check: the
+                // monitor only starts below.
+                if let conflict = self.currentConflict() {
+                    os_log("not starting the tunnel: %{public}@",
+                           log: self.log, type: .error, conflict)
+                    ezvpn_stop(handle)
+                    self.handle = nil
+                    self.runtimeConfig = nil
+                    completionHandler(Self.error("disconnected: \(conflict)"))
+                    return
                 }
+                if self.networkMonitor == nil { self.startNetworkMonitor() }
                 completionHandler(nil)
             }
         }
@@ -471,6 +473,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             self.connectAndStart(params) { [weak self] error in
                 guard let self else { return }
                 self.workQueue.async {
+                    // Already ending: keep the reason it was cancelled with.
+                    guard !self.stopRequested else { return }
                     if let error {
                         os_log("reconnect failed: %{public}@", log: self.log, type: .error,
                                error.localizedDescription)
@@ -495,34 +499,42 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         networkMonitor = monitor
     }
 
-    /// Disconnect on any change to the physical network (runs on `workQueue`).
-    /// The monitor fires once immediately on start — that callback records the
-    /// baseline; any later mismatch cancels the tunnel via the OS, which calls
-    /// `stopTunnel` for the actual teardown and surfaces the reason to the app
-    /// through `fetchLastDisconnectError`.
+    /// Keep the tunnel across a change of the physical network unless the new
+    /// network's subnet overlaps a split-tunnel route (runs on `workQueue`):
+    /// routing a subnet the device is on into the tunnel cuts off its hosts,
+    /// the gateway carrying the tunnel's own traffic included, which is why
+    /// `startTunnel` refuses it too. Checked on every update, since a network's
+    /// addresses can arrive after the network itself, and also while
+    /// `reconnectAfresh` is replacing the handle, since the routes stay
+    /// installed meanwhile. Cancelling goes through
+    /// the OS, which calls `stopTunnel` for the actual teardown and surfaces the
+    /// reason to the app through `fetchLastDisconnectError`.
     private func handlePathUpdate(_ path: Network.NWPath) {
-        guard handle != nil else { return }
-        let key = Self.pathKey(path)
-        guard let baseline = networkPathKey else {
-            networkPathKey = key
-            os_log("network baseline: %{public}@", log: log, type: .info, key)
+        guard let conflict = currentConflict() else {
+            os_log("network path: %{public}@", log: log, type: .info,
+                   Self.pathDescription(path))
             return
         }
-        guard key != baseline else { return }
-        os_log("network changed (%{public}@ -> %{public}@), disconnecting",
-               log: log, type: .info, baseline, key)
+        os_log("disconnecting: %{public}@", log: log, type: .error, conflict)
         // Stop watching before cancelling: teardown itself perturbs the path,
-        // and one cancel is enough.
+        // and one cancel is enough. A reconnect in flight must not publish a
+        // new handle either.
+        stopRequested = true
         networkMonitor?.cancel()
         networkMonitor = nil
-        cancelTunnelWithError(Self.error("network changed, disconnected"))
+        cancelTunnelWithError(Self.error("disconnected: \(conflict)"))
     }
 
-    /// Fingerprint of the physical network the tunnel is riding on: overall
-    /// reachability plus the usable non-virtual interfaces. Virtual interfaces
-    /// are ignored — our own utun shows up in the path and must not trigger a
-    /// self-inflicted disconnect.
-    private static func pathKey(_ path: Network.NWPath) -> String {
+    /// The overlap between the running profile's split-tunnel routes and the
+    /// networks the device is on now, if any. Runs on `workQueue`.
+    private func currentConflict() -> String? {
+        guard let lastStart else { return nil }
+        return splitTunnelConflict(routes: lastStart.routes, routes6: lastStart.routes6)
+    }
+
+    /// The physical network for the log: overall reachability plus the usable
+    /// non-virtual interfaces (our own utun shows up in the path too).
+    private static func pathDescription(_ path: Network.NWPath) -> String {
         let physical: [NWInterface.InterfaceType] = [.wifi, .cellular, .wiredEthernet]
         let interfaces = path.availableInterfaces
             .filter { physical.contains($0.type) }
@@ -546,7 +558,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             stopRequested = true
             networkMonitor?.cancel()
             networkMonitor = nil
-            networkPathKey = nil
             lastStart = nil
             if let handle {
                 ezvpn_stop(handle)
