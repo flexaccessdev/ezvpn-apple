@@ -111,33 +111,13 @@ The user guide — install, auth keys, profiles, split DNS, the menu bar, and
 troubleshooting — is on the website:
 [flexaccess.dev/ezvpn/apple](https://flexaccess.dev/ezvpn/apple).
 
-### Server node id and key fingerprint
+### Server node id, key fingerprint and connection states
 
-The app's **Server node id** is the server's endpoint ID. The server prints it
-when it starts; on a server running as a service, print it from the server key:
-
-```bash
-ezvpn show-server-id --secret-file ./vpn-server.key
-```
-
-The **Server key fingerprint** is the fingerprint of the server's
-authentication key (`[auth] auth_key_file`), which the server also logs at
-startup. Print it from that key file with:
-
-```bash
-flexaccess-keys show-server-key --private-key-file ./vpn-server-auth.key
-```
-
-### Connection states
-
-| Status | Meaning |
-|---|---|
-| Connecting… | Reaching the server and setting up the tunnel. |
-| Connected | The tunnel is up. |
-| Reconnecting… | The session was lost and is being re-established in place, or the server changed its network settings and the tunnel is connecting afresh. |
-| Waiting… | Queued behind another profile that is still disconnecting. |
-| Disconnecting… | Taking the tunnel down. |
-| Disconnected | Not connected. If the tunnel ended on its own, the reason is shown in red below. It does not reconnect by itself from here, including after a network overlap. |
+Where the **Server node id** and the **Server key fingerprint** come from, and
+what each connection status means, are in the user guide:
+[Before you start](https://flexaccess.dev/ezvpn/apple#before-you-start) and
+[Connection states](https://flexaccess.dev/ezvpn/apple#connection-states).
+Keep the states table there in step with the app's status strings.
 
 ## Releases
 
