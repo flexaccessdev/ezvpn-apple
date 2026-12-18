@@ -99,6 +99,33 @@ final class TunnelProfileFormTests: XCTestCase {
         }
     }
 
+    func testMakeSubmissionAcceptsRelayTokenWithRelaysOnThisDevice() throws {
+        var form = requiredForm()
+        form.relayURLs = "http://localhost:3340, HTTP://LocalHost./, ws://127.0.0.1:3340/, http://127.9.8.7/, "
+            + "http://[::1]:3340/, http://[0:0:0:0:0:0:0:1]/, https://relay.one"
+        form.relayAuthToken = "shared-secret"
+
+        let submission = try form.makeSubmission(id: UUID(), includesDNS: false)
+
+        XCTAssertEqual(submission.relayAuthToken, "shared-secret")
+    }
+
+    func testMakeSubmissionRejectsRelayTokenWithPlaintextRelayOffThisDevice() {
+        for url in [
+            "http://192.0.2.7:3340", "http://0.0.0.0:3340", "http://[::]:3340",
+            "http://[::ffff:127.0.0.1]/", "http://[2001:db8::7]:3340",
+            "http://localhost.example.com", "http://127.0.0.1.example.com", "htp://127.0.0.1:3340",
+        ] {
+            var form = requiredForm()
+            form.relayURLs = "http://localhost:3340, \(url)"
+            form.relayAuthToken = "shared-secret"
+
+            XCTAssertThrowsError(try form.makeSubmission(id: UUID(), includesDNS: false), url) { error in
+                XCTAssertEqual(error as? TunnelProfileFormError, .relayTokenWithoutTLS(url))
+            }
+        }
+    }
+
     func testMakeSubmissionAllowsPlaintextRelayWithoutToken() throws {
         var form = requiredForm()
         form.relayURLs = "http://relay.one"
