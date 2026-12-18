@@ -114,7 +114,7 @@ struct TunnelEditView: View {
                 // while it holds a non-default value with no relay URLs, so it
                 // can be reset rather than being stuck behind a disabled control
                 // that would fail validation on save.
-                LabeledField("Relay token", hint: "optional, custom https:// or wss:// relays only") {
+                LabeledField("Relay token", hint: "optional, custom https:// or wss:// relays, or http:// on localhost") {
                     SecureField("", text: $form.relayAuthToken)
                         .fieldStyle()
                         .disabled(!form.hasCustomRelays && form.relayAuthToken.isEmpty)

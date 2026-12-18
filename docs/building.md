@@ -142,7 +142,7 @@ the core release; bump it by hand.
      address lookup, so these URLs are the client's only way to find the
      server, which may be homed on any of its relays. A relay missing here
      means off-LAN connects time out whenever the server is homed on it.
-   - *Relay token* — optional shared bearer token, custom relays only, and every relay URL must then be `https://` or `wss://`.
+   - *Relay token* — optional shared bearer token, custom relays only, and every relay URL must then be `https://` or `wss://`, or `http://` or `ws://` on the device (a loopback address or `localhost`).
    - *QUIC address discovery* — on by default; custom relays only, all or none.
      Turn it off for relays behind a Cloudflare Tunnel or another HTTP-only
      front, which cannot serve it and otherwise delay each connect by up to 3 s.

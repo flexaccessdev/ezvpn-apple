@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import TunnelCore
 
 /// Editable text representation of a tunnel profile.
@@ -89,10 +90,10 @@ struct TunnelProfileForm: Equatable {
         if !relayToken.isEmpty, relayURLList.isEmpty {
             throw TunnelProfileFormError.relayTokenWithoutRelays
         }
-        // The core sends the token only over TLS: it refuses the session when
-        // any relay URL is not https:// or wss://.
+        // The core sends the token only over TLS, or to a relay on the same
+        // device: it refuses the session when any relay URL is neither.
         if !relayToken.isEmpty,
-           let insecure = relayURLList.first(where: { !Self.isTLSRelayURL($0) }) {
+           let insecure = relayURLList.first(where: { !Self.takesRelayToken($0) }) {
             throw TunnelProfileFormError.relayTokenWithoutTLS(insecure)
         }
         // Likewise for QUIC address discovery: the default relays serve it, and
@@ -121,11 +122,36 @@ struct TunnelProfileForm: Equatable {
         )
     }
 
-    /// Whether `url`'s scheme is https or wss, the core's rule for relay URLs
-    /// that may carry the relay token (schemes compare case-insensitively).
-    private static func isTLSRelayURL(_ url: String) -> Bool {
-        guard let scheme = URLComponents(string: url)?.scheme?.lowercased() else { return false }
-        return scheme == "https" || scheme == "wss"
+    /// Whether `url` may carry the relay token, the core's rule: an https or
+    /// wss relay URL, or an http or ws one on this device — a loopback IP
+    /// address (127.0.0.0/8, ::1) or localhost, where the token never leaves
+    /// the device. Schemes and localhost compare case-insensitively.
+    private static func takesRelayToken(_ url: String) -> Bool {
+        guard let components = URLComponents(string: url),
+              let scheme = components.scheme?.lowercased() else { return false }
+        switch scheme {
+        case "https", "wss": return true
+        case "http", "ws": return isOnThisDevice(components.host)
+        default: return false
+        }
+    }
+
+    private static func isOnThisDevice(_ host: String?) -> Bool {
+        guard var host, !host.isEmpty else { return false }
+        // An IPv6 host is written in brackets.
+        if host.hasPrefix("["), host.hasSuffix("]") {
+            host = String(host.dropFirst().dropLast())
+        }
+        // By the address bytes: Network's isLoopback leaves out most of
+        // 127.0.0.0/8, which the core counts as loopback.
+        if let address = IPv4Address(host) {
+            return address.rawValue.first == 127
+        }
+        if let address = IPv6Address(host) {
+            return address.rawValue == Data(repeating: 0, count: 15) + [1]
+        }
+        let name = host.lowercased()
+        return name == "localhost" || name == "localhost."
     }
 
     private static func trimmed(_ value: String) -> String {
@@ -166,7 +192,8 @@ enum TunnelProfileFormError: LocalizedError, Equatable {
         case .invalidDNS(let message): message
         case .relayTokenWithoutRelays: "A relay token requires at least one relay URL."
         case .relayTokenWithoutTLS(let url):
-            "A relay token is only sent over https:// or wss:// relay URLs, and \(url) is neither."
+            "A relay token is only sent over https:// or wss:// relay URLs, or http:// or ws:// ones "
+                + "on this device (a loopback address or localhost), and \(url) is neither."
         case .quicAddrDiscoveryOffWithoutRelays:
             "QUIC address discovery can only be turned off with at least one relay URL."
         }
