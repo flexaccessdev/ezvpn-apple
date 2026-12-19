@@ -289,7 +289,10 @@ final class TunnelContainer: ObservableObject, Identifiable {
             let reply = await sendTunnelQuery(0),
             let decoded = TunnelSnapshotDecoder.runtimeInfo(from: reply)
         else {
-            runtimeInfo = nil
+            // While reasserting, keep what was last reported: a session being
+            // replaced has no reply but keeps its settings (standby included)
+            // applied, and a gap must not read as routing again.
+            if status != .reasserting { runtimeInfo = nil }
             return
         }
         runtimeInfo = decoded
