@@ -28,9 +28,7 @@ final class TunnelContainer: ObservableObject, Identifiable {
     @Published private(set) var connectedDate: Date?
     @Published private(set) var runtimeInfo: TunnelRuntimeInfo? {
         didSet {
-            if (oldValue?.standbyReason != nil) != (runtimeInfo?.standbyReason != nil) {
-                onStandbyChange?()
-            }
+            if Self.standbyChanged(from: oldValue, to: runtimeInfo) { onStandbyChange?() }
         }
     }
     @Published var lastError: String?
@@ -68,7 +66,29 @@ final class TunnelContainer: ObservableObject, Identifiable {
     /// is down. The tunnel reports standby as reasserting, so the reason comes
     /// from its runtime configuration.
     var standbyReason: String? {
+        Self.standbyReason(status: status, runtimeInfo: runtimeInfo)
+    }
+
+    /// `standbyReason` for a given status and runtime report: only a
+    /// reasserting tunnel can be on standby, whatever an older report said.
+    static func standbyReason(status: NEVPNStatus, runtimeInfo: TunnelRuntimeInfo?) -> String? {
         status == .reasserting ? runtimeInfo?.standbyReason : nil
+    }
+
+    /// Whether going from one runtime report to the next puts the tunnel on, or
+    /// takes it off, standby (a change of reason alone does not).
+    static func standbyChanged(from old: TunnelRuntimeInfo?, to new: TunnelRuntimeInfo?) -> Bool {
+        (old?.standbyReason != nil) != (new?.standbyReason != nil)
+    }
+
+    /// What `runtimeInfo` becomes after a runtime query: the decoded reply, or
+    /// for a failed query nothing, except while reasserting. Then the last report
+    /// stays: a session being replaced has no reply but keeps its settings
+    /// (standby included) applied, and a gap must not read as routing again.
+    static func runtimeInfo(
+        afterReply decoded: TunnelRuntimeInfo?, current: TunnelRuntimeInfo?, status: NEVPNStatus
+    ) -> TunnelRuntimeInfo? {
+        decoded ?? (status == .reasserting ? current : nil)
     }
 
     /// The decoded non-secret profile (connection params + name), or nil if the
@@ -285,17 +305,8 @@ final class TunnelContainer: ObservableObject, Identifiable {
 
     /// Ask the running tunnel for its applied network config (byte 0).
     func refreshRuntimeInfo() async {
-        guard
-            let reply = await sendTunnelQuery(0),
-            let decoded = TunnelSnapshotDecoder.runtimeInfo(from: reply)
-        else {
-            // While reasserting, keep what was last reported: a session being
-            // replaced has no reply but keeps its settings (standby included)
-            // applied, and a gap must not read as routing again.
-            if status != .reasserting { runtimeInfo = nil }
-            return
-        }
-        runtimeInfo = decoded
+        let decoded = await sendTunnelQuery(0).flatMap(TunnelSnapshotDecoder.runtimeInfo(from:))
+        runtimeInfo = Self.runtimeInfo(afterReply: decoded, current: runtimeInfo, status: status)
     }
 
     /// Snapshot how the running tunnel currently reaches the server (byte 1):

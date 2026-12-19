@@ -29,7 +29,11 @@ extension TunnelContainer {
     /// the orange of connecting and reconnecting, which the OS reports the
     /// same way (reasserting).
     var indicatorColor: Color {
-        standbyReason != nil ? .yellow : status.indicatorColor
+        Self.indicatorColor(status: status, standingBy: standbyReason != nil)
+    }
+
+    static func indicatorColor(status: NEVPNStatus, standingBy: Bool) -> Color {
+        standingBy ? .yellow : status.indicatorColor
     }
 }
 
