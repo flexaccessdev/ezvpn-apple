@@ -124,6 +124,23 @@ final class IPPrefixTests: XCTestCase {
         let v6 = parseCIDR("fd12:3456:789a::42/48", family: AF_INET6)!
         XCTAssertEqual(cidrDescription(v6.bytes, v6.prefix), "fd12:3456:789a::/48")
     }
+
+    // MARK: - expandDefaultRoutes
+
+    func testDefaultRouteBecomesHalves() {
+        XCTAssertEqual(
+            expandDefaultRoutes(["0.0.0.0/0"], family: AF_INET), ["0.0.0.0/1", "128.0.0.0/1"])
+        XCTAssertEqual(expandDefaultRoutes(["::/0"], family: AF_INET6), ["::/1", "8000::/1"])
+    }
+
+    func testOtherRoutesPassThroughInOrder() {
+        XCTAssertEqual(
+            expandDefaultRoutes(["10.0.0.0/8", "0.0.0.0/0", "not-a-cidr"], family: AF_INET),
+            ["10.0.0.0/8", "0.0.0.0/1", "128.0.0.0/1", "not-a-cidr"])
+        XCTAssertEqual(
+            expandDefaultRoutes(["0.0.0.0/1", "fd00::/8"], family: AF_INET),
+            ["0.0.0.0/1", "fd00::/8"])
+    }
 }
 
 final class SplitTunnelConflictTests: XCTestCase {
@@ -165,11 +182,22 @@ final class SplitTunnelConflictTests: XCTestCase {
                 bytes: parseCIDR("fd00::1/64", family: AF_INET6)!.bytes, prefix: 64)]))
     }
 
-    func testDefaultRouteAlwaysConflicts() {
+    func testFullTunnelRoutesAreExempt() {
+        XCTAssertNil(splitTunnelConflict(
+            routes: ["0.0.0.0/0"], routes6: ["::/0"], localNetworks: home))
+        XCTAssertNil(splitTunnelConflict(
+            routes: ["0.0.0.0/1", "128.0.0.0/1"], routes6: ["::/1", "8000::/1"],
+            localNetworks: home))
+    }
+
+    func testFullTunnelDoesNotHideASpecificConflict() {
+        // The exemption covers only the default route and its halves: a
+        // specific prefix next to it is still checked.
         XCTAssertNotNil(splitTunnelConflict(
-            routes: ["0.0.0.0/0"], routes6: [], localNetworks: home))
+            routes: ["0.0.0.0/0", "192.168.0.0/16"], routes6: [], localNetworks: home))
+        // /2 is no longer the full-tunnel mechanism.
         XCTAssertNotNil(splitTunnelConflict(
-            routes: [], routes6: ["::/0"], localNetworks: home))
+            routes: ["192.0.0.0/2"], routes6: [], localNetworks: home))
     }
 
     func testMalformedRoutesAreSkipped() {

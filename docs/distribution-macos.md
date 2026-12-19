@@ -54,9 +54,12 @@ ready-to-run download for end users, no Apple account required to install it.
 Like the sibling repos, it is versioned from the repo: the tag is `v<version>`
 from project.yml's `MARKETING_VERSION` (the title adds `CURRENT_PROJECT_VERSION`
 and the bundled core version), the run aborts if that tag already exists, and it
-is a real release when run on `main`, a prerelease from any other branch. So
-bump `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION` (0.0.N with build N, on
-every target) before each release. A unique version is required, not cosmetic:
+is a real release when run on `main`, a prerelease from any other branch. A
+prerelease can add a tag suffix with the `prerelease_suffix` input (`alpha1`
+gives `v0.0.34-alpha1`); `MARKETING_VERSION` itself stays numbers and dots, and
+the run refuses anything else there. So bump `MARKETING_VERSION` and
+`CURRENT_PROJECT_VERSION` (0.0.N with build N, on every target) before each
+release. A unique version is required, not cosmetic:
 sysextd only replaces an installed system extension whose version differs, so a
 release reusing one would leave the old extension running after an upgrade. It is `workflow_dispatch`-only (never on push/PR)
 and limited to one run at a time, so the signing identity and API key are never

@@ -32,8 +32,8 @@ func localBinaryTarget() -> Target? {
 
 let binaryTarget = localBinaryTarget() ?? .binaryTarget(
     name: "libezvpn",
-    url: "https://github.com/flexaccessdev/ezvpn/releases/download/v0.0.91/libezvpn-apple.xcframework.zip",
-    checksum: "72df1ee7c528a62f0a80f7b88fa99a7981ceb2a43bf5a80d07f62a65f13d4b85"
+    url: "https://github.com/flexaccessdev/ezvpn/releases/download/v0.0.92/libezvpn-apple.xcframework.zip",
+    checksum: "3efc6ae2f727ffa807e588facf5687c5b70e477f293e7aa80e3a88bff88f75bb"
 )
 
 let package = Package(

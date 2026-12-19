@@ -19,6 +19,10 @@ on:
           - macvm
           - macos-latest
         default: macvm
+      prerelease_suffix:
+        description: "Optional tag suffix for a prerelease from a branch other than main, e.g. alpha1 gives v0.0.34-alpha1. The app's own version stays the numeric MARKETING_VERSION. Refused on main."
+        type: string
+        default: ""
 
 permissions:
   contents: write
@@ -42,13 +46,16 @@ jobs:
       - name: Generate tag
         id: tag
         shell: bash
+        env:
+          SUFFIX: ${{ inputs.prerelease_suffix }}
         run: |
           set -euo pipefail
 
           # Tag and title come from the version declared in project.yml, which
           # every target (app, extensions, iOS and macOS) must share. Whether it
-          # is a prerelease depends only on the branch (anything but main).
-          versions="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"?([0-9.]+)"?.*/\1/p' project.yml | sort -u)"
+          # is a prerelease depends only on the branch (anything but main); a
+          # prerelease may add a suffix to the tag, never to the app's version.
+          versions="$(sed -nE 's/^[[:space:]]*MARKETING_VERSION:[[:space:]]*"?([^"[:space:]]+)"?.*/\1/p' project.yml | sort -u)"
           builds="$(sed -nE 's/^[[:space:]]*CURRENT_PROJECT_VERSION:[[:space:]]*"?([0-9]+)"?.*/\1/p' project.yml | sort -u)"
           [[ -n "$versions" && "$(wc -l <<<"$versions")" -eq 1 ]] || {
             echo "::error::project.yml must declare exactly one MARKETING_VERSION across targets (found: $(paste -sd" " - <<<"$versions"))"
@@ -58,7 +65,24 @@ jobs:
             echo "::error::project.yml must declare exactly one CURRENT_PROJECT_VERSION across targets (found: $(paste -sd" " - <<<"$builds"))"
             exit 1
           }
+          # The app's version is a bundle version: numbers and dots only. Refuse
+          # anything else rather than tag a version the app does not carry.
+          [[ "$versions" =~ ^[0-9]+(\.[0-9]+)*$ ]] || {
+            echo "::error::MARKETING_VERSION must be numbers and dots, got '$versions'; put a prerelease marker in the prerelease_suffix input"
+            exit 1
+          }
           version="$versions"
+          if [ -n "$SUFFIX" ]; then
+            [ "${{ github.ref }}" != "refs/heads/main" ] || {
+              echo "::error::prerelease_suffix is for a prerelease from a branch other than main"
+              exit 1
+            }
+            [[ "$SUFFIX" =~ ^[0-9A-Za-z]+([.-][0-9A-Za-z]+)*$ ]] || {
+              echo "::error::prerelease_suffix must be letters, digits, dots and hyphens, got '$SUFFIX'"
+              exit 1
+            }
+            version="$version-$SUFFIX"
+          fi
           core="$(sed -nE 's/^[[:space:]]*EZVPN_CORE_VERSION:[[:space:]]*"?([0-9.]+)"?.*/\1/p' project.yml | head -1)"
           echo "release_tag=v$version" >> "$GITHUB_OUTPUT"
           if [ "${{ github.ref }}" != "refs/heads/main" ]; then

@@ -255,8 +255,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
 
-        // Configure the tunnel interface. Split tunnel: only the configured
-        // prefixes are routed through us; overlapping server underlay addresses
+        // Configure the tunnel interface. Only the configured prefixes are
+        // routed through us (everything for a full tunnel, 0.0.0.0/0 or ::/0,
+        // installed as its /1 halves so the physical network keeps its DNS; see
+        // expandDefaultRoutes); overlapping relay and server underlay addresses
         // are carved back out via excludedRoutes; everything else stays off.
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: remoteAddr)
 
@@ -270,7 +272,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         if let v4ip, let v4mask {
             let ipv4 = NEIPv4Settings(addresses: [v4ip], subnetMasks: [v4mask])
             ipv4.includedRoutes = Self.ipv4InterfaceRoutes(ip: v4ip, mask: v4mask, gateway: v4gw)
-                + routes.compactMap { Self.ipv4Route($0) }
+                + expandDefaultRoutes(routes, family: AF_INET).compactMap { Self.ipv4Route($0) }
             ipv4.excludedRoutes = excluded.compactMap { Self.ipv4Route($0) }
             settings.ipv4Settings = ipv4
         } else if !routes.isEmpty {
@@ -281,7 +283,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             let ipv6 = NEIPv6Settings(
                 addresses: [v6ip], networkPrefixLengths: [NSNumber(value: v6prefix)])
             ipv6.includedRoutes = Self.ipv6InterfaceRoutes(ip: v6ip, prefix: v6prefix, gateway: v6gw)
-                + routes6.compactMap { Self.ipv6Route($0) }
+                + expandDefaultRoutes(routes6, family: AF_INET6).compactMap { Self.ipv6Route($0) }
             ipv6.excludedRoutes = excluded6.compactMap { Self.ipv6Route($0) }
             settings.ipv6Settings = ipv6
         } else if !routes6.isEmpty {
