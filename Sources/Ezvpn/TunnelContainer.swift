@@ -41,9 +41,9 @@ final class TunnelContainer: ObservableObject, Identifiable {
     /// changed while running, or an add knocked it down). The manager's status
     /// observer restarts it once it reaches `.disconnected`.
     @Published var isRestarting = false
-    /// Set when the user turns the tunnel off, until the next activation: the
-    /// session that stop ends (a connect still waiting for the server
-    /// included) is not an error to show.
+    /// Set when the user turns the tunnel off, until that stop reaches
+    /// `.disconnected`: the session it ends (a connect still waiting for the
+    /// server included) is not an error to show.
     private var stoppedByUser = false
 
     /// The manager this container wraps. Owned/mutated by `TunnelsManager`;
@@ -205,6 +205,9 @@ final class TunnelContainer: ObservableObject, Identifiable {
         if status == .disconnected, wasActive, !isRestarting, !isWaiting, !stoppedByUser {
             fetchLastDisconnectError()
         }
+        // The stop it was set for is over: a later session, started here or
+        // from Settings, reports its errors again.
+        if status == .disconnected { stoppedByUser = false }
     }
 
     /// Start this tunnel's session. Ensures the manager is enabled first, and
@@ -269,7 +272,8 @@ final class TunnelContainer: ObservableObject, Identifiable {
     /// Stop this tunnel's session.
     func startDeactivation() {
         isAttemptingActivation = false
-        stoppedByUser = true
+        // Only a session that is up or coming up has a stop to wait for.
+        if manager.connection.status != .disconnected { stoppedByUser = true }
         (manager.connection as? NETunnelProviderSession)?.stopTunnel()
         refreshStatus()
     }
