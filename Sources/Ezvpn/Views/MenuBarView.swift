@@ -90,7 +90,7 @@ private struct MenuBarTunnelButton: View {
     }
 
     private var isOn: Bool {
-        tunnel.status.isInOperation || tunnel.isWaiting
+        tunnel.status.isInOperation || tunnel.isWaiting || tunnel.isOnDemandArmed
     }
 
     private var actionTitle: String {

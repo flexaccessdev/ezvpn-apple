@@ -198,9 +198,9 @@ final class TunnelsManager: ObservableObject {
             for: profile, passwordReference: passwordReference)
         manager.localizedDescription = name
         manager.isEnabled = true
+        TunnelContainer.configureOnDemand(manager, for: profile)
         do {
             try await manager.saveToPreferences()
-            try await manager.loadFromPreferences()
         } catch {
             // Roll back the secret(s) stored for this never-saved profile. Its id
             // is a fresh UUID no saved profile references, so a swallowed delete
@@ -222,6 +222,9 @@ final class TunnelsManager: ObservableObject {
             }
             throw TunnelsManagerError.system(error)
         }
+        // Saved: the profile and its secrets stand. A reload that fails only
+        // leaves the manager as it was saved.
+        try? await manager.loadFromPreferences()
 
         // A concurrent reload (triggered by our own save) may have already
         // inserted this profile — don't duplicate it.
@@ -298,9 +301,16 @@ final class TunnelsManager: ObservableObject {
             for: profile, passwordReference: passwordReference)
         tunnel.manager.localizedDescription = name
         tunnel.manager.isEnabled = true
+        // Turning the switch off disarms; turning it on arms it at the next
+        // turn-on. An armed profile, up or down, is saved disarmed and turned
+        // on again below by the app: on macOS the system's own start would use
+        // the extension's copy of the old secrets, which only an
+        // app-initiated start replaces.
+        let restartArmed = tunnel.isOnDemandArmed && profile.connectOnDemand
+        TunnelContainer.configureOnDemand(tunnel.manager, for: profile)
+        if restartArmed { tunnel.manager.isOnDemandEnabled = false }
         do {
             try await tunnel.manager.saveToPreferences()
-            try await tunnel.manager.loadFromPreferences()
         } catch {
             // Best-effort rollback of both the Keychain secret and the in-memory
             // manager config; attempt both, but surface any rollback failure
@@ -330,12 +340,16 @@ final class TunnelsManager: ObservableObject {
             }
             throw compoundSystemError(primary: error, rollback: rollbackErrors)
         }
-        tunnel.setName(name)
+        // Saved: the edit and its secrets stand, as in `add`.
+        try? await tunnel.manager.loadFromPreferences()
+        tunnel.attach(tunnel.manager)
         tunnels.sort { tunnelNameIsLessThan($0.name, $1.name) }
 
         if tunnel.status.isInOperation {
             tunnel.isRestarting = true
             tunnel.startDeactivation()
+        } else if restartArmed {
+            await startActivation(of: tunnel)
         }
         refreshMenuBarIconState()
     }
@@ -411,6 +425,14 @@ final class TunnelsManager: ObservableObject {
         // why from the same check.
         guard !tunnel.lacksServerFingerprint else { return }
 
+        // One tunnel stays on at a time: every other one armed on demand, up
+        // or down between networks, is disarmed first, and the one that is up
+        // is stopped below (looked up after the disarms, which may see it go
+        // down). A disarm that fails leaves that tunnel free to come back, so
+        // this one does not start (the other tunnel says why).
+        for other in tunnels where other.id != tunnel.id && other.isOnDemandArmed {
+            guard await other.setOnDemand(false) else { return }
+        }
         if let active = tunnels.first(where: { $0.id != tunnel.id && $0.status.isInOperation }) {
             tunnel.isWaiting = true
             active.onDeactivated = { [weak tunnel] in

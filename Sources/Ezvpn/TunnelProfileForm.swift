@@ -24,6 +24,7 @@ struct TunnelProfileForm: Equatable {
     var routes6 = ""
     var dnsServers = ""
     var dnsMatchDomains = ""
+    var connectOnDemand = false
 
     init() {}
 
@@ -39,6 +40,7 @@ struct TunnelProfileForm: Equatable {
         routes6 = profile.routes6.joined(separator: ", ")
         dnsServers = profile.dnsServers.joined(separator: ", ")
         dnsMatchDomains = profile.dnsMatchDomains.joined(separator: ", ")
+        connectOnDemand = profile.connectOnDemand
     }
 
     /// Whether the relay URLs field holds at least one URL, parsed as Save
@@ -114,7 +116,8 @@ struct TunnelProfileForm: Equatable {
                 routes: Self.splitCSV(routes),
                 routes6: Self.splitCSV(routes6),
                 dnsServers: dnsServerList,
-                dnsMatchDomains: dnsMatchDomainList
+                dnsMatchDomains: dnsMatchDomainList,
+                connectOnDemand: connectOnDemand
             ),
             // Kept out of the profile: the relay token is a secret and is
             // persisted in the Keychain, like the auth key. nil == no token.

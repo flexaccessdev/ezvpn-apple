@@ -229,10 +229,12 @@ final class TunnelProfileFormTests: XCTestCase {
             routes: ["10.0.0.0/8"],
             routes6: ["fd00::/8"],
             dnsServers: ["10.0.0.53"],
-            dnsMatchDomains: ["corp.example"]
+            dnsMatchDomains: ["corp.example"],
+            connectOnDemand: true
         )
 
         let form = TunnelProfileForm(profile: profile)
+        XCTAssertTrue(form.connectOnDemand)
 
         XCTAssertEqual(form.name, "Home")
         XCTAssertEqual(form.serverNodeID, "node")

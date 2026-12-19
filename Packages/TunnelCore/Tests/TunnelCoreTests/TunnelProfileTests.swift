@@ -11,7 +11,8 @@ final class TunnelProfileTests: XCTestCase {
         routes: [String] = ["10.0.0.0/8"],
         routes6: [String] = ["fd00::/64"],
         dnsServers: [String] = ["10.22.33.10"],
-        dnsMatchDomains: [String] = ["local.example.com"]
+        dnsMatchDomains: [String] = ["local.example.com"],
+        connectOnDemand: Bool = true
     ) -> TunnelProfile {
         TunnelProfile(
             id: id, name: name,
@@ -20,8 +21,16 @@ final class TunnelProfileTests: XCTestCase {
             authKeyID: authKeyID,
             relayURLs: relayURLs, relayQuicAddrDiscovery: relayQuicAddrDiscovery,
             routes: routes, routes6: routes6,
-            dnsServers: dnsServers, dnsMatchDomains: dnsMatchDomains
+            dnsServers: dnsServers, dnsMatchDomains: dnsMatchDomains,
+            connectOnDemand: connectOnDemand
         )
+    }
+
+    func testConnectOnDemandIsOffWhenAbsent() {
+        var conf = sample(connectOnDemand: true).providerConfiguration()
+        XCTAssertEqual(conf["connect_on_demand"] as? Bool, true)
+        conf["connect_on_demand"] = nil
+        XCTAssertEqual(TunnelProfile.from(providerConfiguration: conf, name: "Home")?.connectOnDemand, false)
     }
 
     func testProviderConfigurationUsesExtensionKeys() {
