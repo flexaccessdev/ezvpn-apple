@@ -359,8 +359,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         // A tunnel that starts, or a session replaced (`reconnectAfresh`), on a
         // network a split-tunnel route overlaps comes up on standby.
-        let conflict = currentConflict()
         activeSettings = settings
+        let conflict = currentConflict()
         standbyReason = conflict
         let target = currentTargetSettings(settings)
         if let error = applyNetworkSettings(target) {
@@ -418,21 +418,39 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// to the interface in queue order, so a standby that begins while a
     /// session is being set up, or ends right after it began, can never land
     /// out of order. `setTunnelNetworkSettings` sometimes never calls back;
-    /// after 5 s this goes on as if it had succeeded. Runs on `workQueue`.
+    /// after 5 s this goes on as if it had succeeded, and should it report a
+    /// failure later, the tunnel is cancelled then: what the interface carries
+    /// is no longer known. Runs on `workQueue`.
     private func applyNetworkSettings(_ settings: NEPacketTunnelNetworkSettings) -> Error? {
         final class Outcome: @unchecked Sendable {
             let lock = NSLock()
+            var completed = false
+            var timedOut = false
             var error: Error?
         }
         let outcome = Outcome()
         let done = DispatchSemaphore(value: 0)
-        setTunnelNetworkSettings(settings) { error in
+        setTunnelNetworkSettings(settings) { [weak self] error in
             outcome.lock.lock()
+            outcome.completed = true
             outcome.error = error
+            let late = outcome.timedOut
             outcome.lock.unlock()
             done.signal()
+            guard late, let error, let self else { return }
+            self.workQueue.async {
+                guard !self.stopRequested else { return }
+                os_log("setTunnelNetworkSettings failed after the timeout: %{public}@",
+                       log: self.log, type: .error, error.localizedDescription)
+                self.cancel(with: error)
+            }
         }
         if done.wait(timeout: .now() + 5) == .timedOut {
+            outcome.lock.lock()
+            defer { outcome.lock.unlock() }
+            // It may have called back just after the wait gave up.
+            if outcome.completed { return outcome.error }
+            outcome.timedOut = true
             os_log("setTunnelNetworkSettings did not return within 5 s; going on",
                    log: log, type: .error)
             return nil
@@ -627,10 +645,14 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
 
     /// The overlap between the running profile's split-tunnel routes and the
-    /// networks the device is on now, if any. Runs on `workQueue`.
+    /// networks the device is on now, if any. Only the families the session has
+    /// an address for count, as on the desktop: a route of another family is
+    /// never installed. Runs on `workQueue`.
     private func currentConflict() -> String? {
-        guard let lastStart else { return nil }
-        return splitTunnelConflict(routes: lastStart.routes, routes6: lastStart.routes6)
+        guard let lastStart, let active = activeSettings else { return nil }
+        return splitTunnelConflict(
+            routes: active.ipv4Settings == nil ? [] : lastStart.routes,
+            routes6: active.ipv6Settings == nil ? [] : lastStart.routes6)
     }
 
     /// The physical network for the log: overall reachability plus the usable

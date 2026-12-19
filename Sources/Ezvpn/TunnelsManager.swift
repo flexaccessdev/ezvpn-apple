@@ -116,6 +116,10 @@ final class TunnelsManager: ObservableObject {
                     existing.refreshStatus()
                     next.append(existing)
                 } else if let container = TunnelContainer(manager: manager) {
+                    observeStandby(of: container)
+                    // A tunnel already running when the app opens (standby
+                    // included) gets its runtime configuration queried too.
+                    container.refreshStatus()
                     next.append(container)
                 }
             }
@@ -223,6 +227,7 @@ final class TunnelsManager: ObservableObject {
         // inserted this profile — don't duplicate it.
         let container = tunnels.first(where: { $0.id == profile.id })
             ?? TunnelContainer(manager: manager)!
+        observeStandby(of: container)
         if !tunnels.contains(where: { $0.id == container.id }) {
             tunnels.append(container)
             tunnels.sort { tunnelNameIsLessThan($0.name, $1.name) }
@@ -537,6 +542,14 @@ final class TunnelsManager: ObservableObject {
     }
 
     private func refreshMenuBarIconState() {
-        menuBarIconState = .resolve(statuses: tunnels.map { $0.manager.connection.status })
+        menuBarIconState = .resolve(tunnels.map {
+            (status: $0.manager.connection.status, standingBy: $0.standbyReason != nil)
+        })
+    }
+
+    /// Keep the menu-bar icon in step with standby, which changes without a
+    /// status notification.
+    private func observeStandby(of container: TunnelContainer) {
+        container.onStandbyChange = { [weak self] in self?.refreshMenuBarIconState() }
     }
 }

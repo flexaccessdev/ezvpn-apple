@@ -24,15 +24,29 @@ final class AppModelTests: XCTestCase {
     }
 
     func testMenuBarIconStateTracksEstablishedVPN() {
-        XCTAssertEqual(MenuBarIconState.resolve(statuses: []), .disconnected)
+        XCTAssertEqual(MenuBarIconState.resolve([]), .disconnected)
         XCTAssertEqual(
-            MenuBarIconState.resolve(statuses: [.invalid, .disconnected, .connecting]),
+            MenuBarIconState.resolve([
+                (.invalid, false), (.disconnected, false), (.connecting, false),
+            ]),
             .disconnected
         )
-        XCTAssertEqual(MenuBarIconState.resolve(statuses: [.connected]), .connected)
-        XCTAssertEqual(MenuBarIconState.resolve(statuses: [.reasserting]), .connected)
+        XCTAssertEqual(MenuBarIconState.resolve([(.connected, false)]), .connected)
+        XCTAssertEqual(MenuBarIconState.resolve([(.reasserting, false)]), .connected)
         XCTAssertEqual(
-            MenuBarIconState.resolve(statuses: [.disconnected, .connected]),
+            MenuBarIconState.resolve([(.disconnected, false), (.connected, false)]),
+            .connected
+        )
+    }
+
+    func testMenuBarIconStateShowsStandbyApartFromConnected() {
+        XCTAssertEqual(MenuBarIconState.resolve([(.reasserting, true)]), .standby)
+        XCTAssertEqual(
+            MenuBarIconState.resolve([(.reasserting, true), (.disconnected, false)]),
+            .standby
+        )
+        XCTAssertEqual(
+            MenuBarIconState.resolve([(.reasserting, true), (.connected, false)]),
             .connected
         )
     }
@@ -40,6 +54,8 @@ final class AppModelTests: XCTestCase {
     func testMenuBarIconStateProvidesAssetAndAccessibilityLabels() {
         XCTAssertEqual(MenuBarIconState.disconnected.imageName, "MenuBarIcon")
         XCTAssertEqual(MenuBarIconState.disconnected.accessibilityLabel, "ezvpn, disconnected")
+        XCTAssertEqual(MenuBarIconState.standby.imageName, "MenuBarIcon")
+        XCTAssertEqual(MenuBarIconState.standby.accessibilityLabel, "ezvpn, standby")
         XCTAssertEqual(MenuBarIconState.connected.imageName, "MenuBarConnectedIcon")
         XCTAssertEqual(MenuBarIconState.connected.accessibilityLabel, "ezvpn, connected")
     }

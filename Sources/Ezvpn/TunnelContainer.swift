@@ -26,7 +26,13 @@ final class TunnelContainer: ObservableObject, Identifiable {
     /// Raw system connection status.
     @Published private(set) var status: NEVPNStatus
     @Published private(set) var connectedDate: Date?
-    @Published private(set) var runtimeInfo: TunnelRuntimeInfo?
+    @Published private(set) var runtimeInfo: TunnelRuntimeInfo? {
+        didSet {
+            if (oldValue?.standbyReason != nil) != (runtimeInfo?.standbyReason != nil) {
+                onStandbyChange?()
+            }
+        }
+    }
     @Published var lastError: String?
 
     /// Set while this tunnel is queued behind another that must deactivate
@@ -48,6 +54,10 @@ final class TunnelContainer: ObservableObject, Identifiable {
 
     /// True between `startActivation` and the resulting connected/disconnected.
     var isAttemptingActivation = false
+
+    /// Called when the tunnel goes on or comes off standby as its runtime
+    /// configuration reports it: no status notification marks that change.
+    var onStandbyChange: (() -> Void)?
 
     /// Refreshes `runtimeInfo` while the tunnel is reasserting (see
     /// `pollWhileReasserting`).
