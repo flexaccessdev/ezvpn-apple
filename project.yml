@@ -132,7 +132,7 @@ targetTemplates:
           - -framework
           - CoreWLAN
         MARKETING_VERSION: "0.0.34"
-        CURRENT_PROJECT_VERSION: "35"
+        CURRENT_PROJECT_VERSION: "34"
     dependencies:
       - sdk: NetworkExtension.framework
       # Static-library XCFramework delivered via the sibling's Swift package
@@ -192,7 +192,7 @@ targets:
         INFOPLIST_FILE: Sources/Ezvpn/Info.plist
         # The app's own version, independent of the core release it links.
         MARKETING_VERSION: "0.0.34"
-        CURRENT_PROJECT_VERSION: "35"
+        CURRENT_PROJECT_VERSION: "34"
         # The pinned libezvpn release, surfaced in the app's version footer
         # (Info.plist -> EzvpnCoreVersion). scripts/bump-xcframework.sh rewrites
         # this alongside the url+checksum in Package.swift, so the two cannot
