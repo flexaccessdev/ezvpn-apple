@@ -241,6 +241,12 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let resultStr = String(cString: buf)
 
         guard let handle else {
+            // A stop during the connect cancels it: not a failure.
+            if workQueue.sync(execute: { stopRequested }) {
+                os_log("connect cancelled by a stop", log: log, type: .info)
+                completionHandler(Self.error("tunnel stopped during connect"))
+                return
+            }
             os_log("ezvpn_connect failed: %{public}@", log: log, type: .error, resultStr)
             completionHandler(Self.error("connect failed: \(resultStr)"))
             return
