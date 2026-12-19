@@ -13,6 +13,12 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     private let log = OSLog(subsystem: "ezvpn.PacketTunnel", category: "tunnel")
     private var handle: OpaquePointer?
 
+    /// The cancel of the `ezvpn_connect` in flight, which retries while the
+    /// server is unreachable: `stopTunnel` and `cancel(with:)` end it. Made
+    /// and freed around each connect on `workQueue`, so a stop never cancels
+    /// a freed one. Accessed on `workQueue` only.
+    private var connectCancel: OpaquePointer?
+
     /// Serializes backend teardown and runtime-config queries, mirroring
     /// WireGuardAdapter's private work queue: `stopTunnel` completes only
     /// after `ezvpn_stop` has actually returned, and never blocks the
@@ -191,11 +197,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
 
-        // ezvpn_connect blocks until connect + handshake succeed, fail, or time
-        // out (bounded by connect_timeout_secs in the Rust core). Run it off the
-        // provider's calling queue: blocking that queue would also block delivery
-        // of stopTunnel, so cancelling a connect to an offline server would hang
-        // at "disconnecting" until the OS kills the process.
+        // ezvpn_connect blocks until connect + handshake succeed or fail for
+        // good, retrying while the server is unreachable. Run it off the
+        // provider's calling queue: blocking that queue would also block
+        // delivery of stopTunnel, whose ezvpn_connect_cancel is what ends the
+        // retries of a connect to an offline server.
         let params = StartParams(configStr: configStr, routes: routes, routes6: routes6,
                                  dnsServers: dnsServers, dnsMatchDomains: dnsMatchDomains)
         workQueue.async { self.lastStart = params }
@@ -215,14 +221,32 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let routes6 = params.routes6
         let dnsServers = params.dnsServers
         let dnsMatchDomains = params.dnsMatchDomains
-        // ezvpn_connect: connect + handshake. Result/error JSON lands in `buf`.
+        // ezvpn_connect: connect + handshake, retried while the server is
+        // unreachable until it succeeds, fails for good, or `connectCancel`
+        // is cancelled. Result/error JSON lands in `buf`.
+        let cancel = ezvpn_connect_cancel_new()
+        workQueue.sync {
+            connectCancel = cancel
+            // A stop that already ran found no cancel to end.
+            if stopRequested { ezvpn_connect_cancel(cancel) }
+        }
         var buf = [CChar](repeating: 0, count: 4096)
         let handle = configStr.withCString { cstr in
-            ezvpn_connect(cstr, &buf, buf.count)
+            ezvpn_connect(cstr, cancel, &buf, buf.count)
+        }
+        workQueue.sync {
+            if connectCancel == cancel { connectCancel = nil }
+            ezvpn_connect_cancel_free(cancel)
         }
         let resultStr = String(cString: buf)
 
         guard let handle else {
+            // A stop during the connect cancels it: not a failure.
+            if workQueue.sync(execute: { stopRequested }) {
+                os_log("connect cancelled by a stop", log: log, type: .info)
+                completionHandler(Self.error("tunnel stopped during connect"))
+                return
+            }
             os_log("ezvpn_connect failed: %{public}@", log: log, type: .error, resultStr)
             completionHandler(Self.error("connect failed: \(resultStr)"))
             return
@@ -591,6 +615,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// through `fetchLastDisconnectError`. Runs on `workQueue`.
     private func cancel(with error: Error) {
         stopRequested = true
+        ezvpn_connect_cancel(connectCancel)
         networkMonitor?.cancel()
         networkMonitor = nil
         cancelTunnelWithError(error)
@@ -679,6 +704,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             // background queue; complete now and let the connect path tear its
             // handle down when it returns (see connectAndStart).
             stopRequested = true
+            ezvpn_connect_cancel(connectCancel)
             networkMonitor?.cancel()
             networkMonitor = nil
             lastStart = nil
