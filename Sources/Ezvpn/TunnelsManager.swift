@@ -300,8 +300,14 @@ final class TunnelsManager: ObservableObject {
         tunnel.manager.localizedDescription = name
         tunnel.manager.isEnabled = true
         // Turning the switch off disarms; turning it on arms it at the next
-        // turn-on (a running tunnel's restart below is one).
+        // turn-on (a running tunnel's restart below is one). A profile armed
+        // but down is saved disarmed and turned on again below: on macOS the
+        // system's own start would use the extension's copy of the old
+        // secrets, which only an app-initiated start replaces.
+        let restartArmed = tunnel.isOnDemandArmed && !tunnel.status.isInOperation
+            && profile.connectOnDemand
         TunnelContainer.configureOnDemand(tunnel.manager, for: profile)
+        if restartArmed { tunnel.manager.isOnDemandEnabled = false }
         do {
             try await tunnel.manager.saveToPreferences()
             try await tunnel.manager.loadFromPreferences()
@@ -340,6 +346,8 @@ final class TunnelsManager: ObservableObject {
         if tunnel.status.isInOperation {
             tunnel.isRestarting = true
             tunnel.startDeactivation()
+        } else if restartArmed {
+            await startActivation(of: tunnel)
         }
         refreshMenuBarIconState()
     }
@@ -417,11 +425,16 @@ final class TunnelsManager: ObservableObject {
 
         // One tunnel stays on at a time: another one armed on demand, but down
         // between networks, is turned off too (one that is up is below).
+        // A disarm that fails leaves that tunnel free to come back, so this
+        // one does not start (the other tunnel says why).
         for other in tunnels where other.id != tunnel.id
             && other.isOnDemandArmed && !other.status.isInOperation {
-            await other.setOnDemand(false)
+            guard await other.setOnDemand(false) else { return }
         }
         if let active = tunnels.first(where: { $0.id != tunnel.id && $0.status.isInOperation }) {
+            if active.isOnDemandArmed {
+                guard await active.setOnDemand(false) else { return }
+            }
             tunnel.isWaiting = true
             active.onDeactivated = { [weak tunnel] in
                 // Skip if the waiter was cancelled before the active tunnel

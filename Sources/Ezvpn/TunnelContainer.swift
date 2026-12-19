@@ -287,7 +287,8 @@ final class TunnelContainer: ObservableObject, Identifiable {
     }
 
     /// Stop this tunnel's session, disarming Connect On Demand first: an
-    /// armed rule would bring the tunnel straight back.
+    /// armed rule would bring the tunnel straight back, so a disarm that fails
+    /// stops nothing (`lastError` says why).
     func startDeactivation() {
         isAttemptingActivation = false
         // Only a session that is up or coming up has a stop to wait for.
@@ -297,7 +298,11 @@ final class TunnelContainer: ObservableObject, Identifiable {
             return
         }
         Task {
-            await setOnDemand(false)
+            guard await setOnDemand(false) else {
+                stoppedByUser = false
+                isRestarting = false
+                return
+            }
             stopTunnel()
         }
     }
@@ -308,18 +313,19 @@ final class TunnelContainer: ObservableObject, Identifiable {
     }
 
     /// Arm or disarm Connect On Demand and save it. A failed save keeps the
-    /// state as it was and says why.
+    /// state as it was and says why. Once saved the change stands: a reload
+    /// that fails then leaves the manager as saved.
     @discardableResult
     func setOnDemand(_ on: Bool) async -> Bool {
         manager.isOnDemandEnabled = on
         do {
             try await manager.saveToPreferences()
-            try await manager.loadFromPreferences()
         } catch {
             manager.isOnDemandEnabled = !on
             lastError = "connect on demand: \(error.localizedDescription)"
             return false
         }
+        try? await manager.loadFromPreferences()
         isOnDemandArmed = manager.isOnDemandEnabled
         return true
     }
