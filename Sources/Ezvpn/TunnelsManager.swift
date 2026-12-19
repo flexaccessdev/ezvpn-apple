@@ -201,7 +201,6 @@ final class TunnelsManager: ObservableObject {
         TunnelContainer.configureOnDemand(manager, for: profile)
         do {
             try await manager.saveToPreferences()
-            try await manager.loadFromPreferences()
         } catch {
             // Roll back the secret(s) stored for this never-saved profile. Its id
             // is a fresh UUID no saved profile references, so a swallowed delete
@@ -223,6 +222,9 @@ final class TunnelsManager: ObservableObject {
             }
             throw TunnelsManagerError.system(error)
         }
+        // Saved: the profile and its secrets stand. A reload that fails only
+        // leaves the manager as it was saved.
+        try? await manager.loadFromPreferences()
 
         // A concurrent reload (triggered by our own save) may have already
         // inserted this profile — don't duplicate it.
@@ -309,7 +311,6 @@ final class TunnelsManager: ObservableObject {
         if restartArmed { tunnel.manager.isOnDemandEnabled = false }
         do {
             try await tunnel.manager.saveToPreferences()
-            try await tunnel.manager.loadFromPreferences()
         } catch {
             // Best-effort rollback of both the Keychain secret and the in-memory
             // manager config; attempt both, but surface any rollback failure
@@ -339,6 +340,8 @@ final class TunnelsManager: ObservableObject {
             }
             throw compoundSystemError(primary: error, rollback: rollbackErrors)
         }
+        // Saved: the edit and its secrets stand, as in `add`.
+        try? await tunnel.manager.loadFromPreferences()
         tunnel.attach(tunnel.manager)
         tunnels.sort { tunnelNameIsLessThan($0.name, $1.name) }
 
