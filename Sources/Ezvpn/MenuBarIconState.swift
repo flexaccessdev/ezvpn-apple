@@ -4,9 +4,9 @@ import NetworkExtension
 ///
 /// A reasserting session is still an established VPN that is recovering its
 /// transport, so it retains the connected icon. A tunnel on standby reports
-/// reasserting too but routes nothing, so it shows the neutral icon, labelled
-/// as standby. Connecting and disconnecting use the neutral icon until the
-/// system reports a stable state.
+/// reasserting too but routes nothing, so it has its own icon: the outline
+/// shield with pause bars. Connecting and disconnecting use the neutral icon
+/// until the system reports a stable state.
 enum MenuBarIconState: Equatable {
     case disconnected
     case standby
@@ -25,7 +25,8 @@ enum MenuBarIconState: Equatable {
 
     var imageName: String {
         switch self {
-        case .disconnected, .standby: "MenuBarIcon"
+        case .disconnected: "MenuBarIcon"
+        case .standby: "MenuBarStandbyIcon"
         case .connected: "MenuBarConnectedIcon"
         }
     }

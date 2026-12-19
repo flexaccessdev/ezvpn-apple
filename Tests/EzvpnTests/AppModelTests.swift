@@ -1,3 +1,4 @@
+import AppKit
 import NetworkExtension
 import TunnelCore
 import XCTest
@@ -54,10 +55,16 @@ final class AppModelTests: XCTestCase {
     func testMenuBarIconStateProvidesAssetAndAccessibilityLabels() {
         XCTAssertEqual(MenuBarIconState.disconnected.imageName, "MenuBarIcon")
         XCTAssertEqual(MenuBarIconState.disconnected.accessibilityLabel, "ezvpn, disconnected")
-        XCTAssertEqual(MenuBarIconState.standby.imageName, "MenuBarIcon")
+        XCTAssertEqual(MenuBarIconState.standby.imageName, "MenuBarStandbyIcon")
         XCTAssertEqual(MenuBarIconState.standby.accessibilityLabel, "ezvpn, standby")
         XCTAssertEqual(MenuBarIconState.connected.imageName, "MenuBarConnectedIcon")
         XCTAssertEqual(MenuBarIconState.connected.accessibilityLabel, "ezvpn, connected")
+    }
+
+    func testMenuBarIconAssetsAreBundled() {
+        for state in [MenuBarIconState.disconnected, .standby, .connected] {
+            XCTAssertNotNil(NSImage(named: state.imageName), state.imageName)
+        }
     }
 
     func testManagerErrorsHaveUserFacingDescriptions() {
