@@ -244,6 +244,7 @@ final class TunnelContainer: ObservableObject, Identifiable {
 
         let options: [String: NSObject]?
         #if os(macOS)
+        let forgets = DaemonSecretForgets().all
         // The system extension (a root daemon) cannot read the user's
         // data-protection keychain, so every app-initiated connect hands it
         // the secrets; the provider persists them in the System keychain for
@@ -254,6 +255,9 @@ final class TunnelContainer: ObservableObject, Identifiable {
             // Optional; only handed over when the profile has a relay token.
             if let relayToken = relayAuthToken() {
                 startOptions[TunnelStartOption.relayAuthToken] = relayToken as NSString
+            }
+            if !forgets.isEmpty {
+                startOptions[TunnelStartOption.forgetProfileIDs] = forgets as NSArray
             }
             options = startOptions
         } catch {
@@ -268,6 +272,9 @@ final class TunnelContainer: ObservableObject, Identifiable {
         do {
             isAttemptingActivation = true
             try (manager.connection as? NETunnelProviderSession)?.startTunnel(options: options)
+            #if os(macOS)
+            DaemonSecretForgets().remove(forgets)
+            #endif
             refreshStatus()
             // Armed after the start, not before: on macOS this app-initiated
             // start is what hands the extension the secrets it keeps for the

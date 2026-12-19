@@ -9,6 +9,9 @@ import TunnelCore
 enum TunnelStartOption {
     static let authKey = "ezvpn.auth-key"
     static let relayAuthToken = "ezvpn.relay-auth-token"
+    /// macOS: the ids of deleted profiles whose System-keychain copies the
+    /// extension deletes (see `DaemonSecretForgets` in the app).
+    static let forgetProfileIDs = "ezvpn.forget-profile-ids"
 }
 
 struct AuthKeyKeychainClient {
