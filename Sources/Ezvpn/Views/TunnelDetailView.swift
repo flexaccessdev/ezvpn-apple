@@ -20,7 +20,7 @@ struct TunnelDetailView: View {
 
     /// The session is doing anything at all — connect is locked until it stops.
     private var isActive: Bool {
-        tunnel.status.isInOperation || tunnel.isWaiting || tunnel.isRestarting
+        tunnel.status.isInOperation || tunnel.isWaiting || tunnel.isRestarting || tunnel.isOnDemandArmed
     }
 
     var body: some View {
@@ -146,6 +146,7 @@ struct TunnelDetailView: View {
 
     private var statusText: String {
         if tunnel.standbyReason != nil { return "Standby" }
+        if tunnel.isDownOnDemand { return "On demand" }
         if tunnel.isWaiting { return "Waiting…" }
         if tunnel.isRestarting { return "Reconnecting…" }
         return tunnel.status.displayText

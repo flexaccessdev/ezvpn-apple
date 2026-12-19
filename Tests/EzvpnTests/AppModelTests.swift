@@ -172,6 +172,38 @@ final class AppModelTests: XCTestCase {
         XCTAssertNil(TunnelContainer.profileID(of: managerWithoutCredential))
     }
 
+    func testConnectOnDemandRuleFollowsTheProfile() throws {
+        let profile = TunnelProfile(
+            name: "Home", serverNodeID: "node", serverFingerprint: "SHA384:fp", authKeyID: "key-1",
+            relayURLs: [], relayQuicAddrDiscovery: true, routes: [], routes6: [],
+            dnsServers: [], dnsMatchDomains: [], connectOnDemand: true
+        )
+        let manager = makeManager(configuration: profile.providerConfiguration())
+
+        // On: one connect rule for any network, not armed until a turn-on.
+        TunnelContainer.configureOnDemand(manager, for: profile)
+        let rule = try XCTUnwrap(manager.onDemandRules?.first as? NEOnDemandRuleConnect)
+        XCTAssertEqual(manager.onDemandRules?.count, 1)
+        XCTAssertEqual(rule.interfaceTypeMatch, .any)
+        XCTAssertFalse(manager.isOnDemandEnabled)
+
+        // Off: no rule, and an armed one is disarmed.
+        manager.isOnDemandEnabled = true
+        var off = profile
+        off.connectOnDemand = false
+        TunnelContainer.configureOnDemand(manager, for: off)
+        XCTAssertNil(manager.onDemandRules)
+        XCTAssertFalse(manager.isOnDemandEnabled)
+    }
+
+    func testAnArmedTunnelThatIsDownIsOnDemand() throws {
+        let manager = makeManager(configuration: [ProviderConfigKey.profileID: UUID().uuidString])
+        manager.isOnDemandEnabled = true
+        let container = try XCTUnwrap(TunnelContainer(manager: manager))
+        XCTAssertTrue(container.isOnDemandArmed)
+        XCTAssertTrue(container.isDownOnDemand)
+    }
+
     func testContainerInitializesFromManagerAndDecodesProfile() throws {
         let profile = TunnelProfile(
             id: UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!,

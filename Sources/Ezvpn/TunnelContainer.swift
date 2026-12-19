@@ -45,6 +45,11 @@ final class TunnelContainer: ObservableObject, Identifiable {
     /// `.disconnected`: the session it ends (a connect still waiting for the
     /// server included) is not an error to show.
     private var stoppedByUser = false
+    /// The system's Connect On Demand rule is armed (`isOnDemandEnabled`):
+    /// the system brings the tunnel up on any network until it is turned off
+    /// here. The views count an armed tunnel as on, even while it is down
+    /// between networks. See `OnDemand`.
+    @Published private(set) var isOnDemandArmed: Bool
 
     /// The manager this container wraps. Owned/mutated by `TunnelsManager`;
     /// re-pointed on preference reloads via `attach`.
@@ -173,6 +178,7 @@ final class TunnelContainer: ObservableObject, Identifiable {
         self.name = manager.localizedDescription ?? "Unnamed"
         self.status = manager.connection.status
         self.connectedDate = manager.connection.connectedDate
+        self.isOnDemandArmed = manager.isOnDemandEnabled
     }
 
     /// Re-point at a freshly reloaded manager object (same profile), keeping this
@@ -180,9 +186,14 @@ final class TunnelContainer: ObservableObject, Identifiable {
     func attach(_ manager: NETunnelProviderManager) {
         self.manager = manager
         self.name = manager.localizedDescription ?? name
+        isOnDemandArmed = manager.isOnDemandEnabled
     }
 
-    func setName(_ name: String) { self.name = name }
+    /// Armed, and down: the system brings it up once it has a network (or
+    /// retries a start that failed). Shown as "On demand".
+    var isDownOnDemand: Bool {
+        isOnDemandArmed && !status.isInOperation
+    }
 
     /// Pull `status`/`connectedDate` from the system connection and refresh
     /// runtime info while connected. Surfaces the tunnel's own failure reason
@@ -258,6 +269,12 @@ final class TunnelContainer: ObservableObject, Identifiable {
             isAttemptingActivation = true
             try (manager.connection as? NETunnelProviderSession)?.startTunnel(options: options)
             refreshStatus()
+            // Armed after the start, not before: on macOS this app-initiated
+            // start is what hands the extension the secrets it keeps for the
+            // system's own starts (an armed rule could start it first).
+            if profile?.connectOnDemand == true, !manager.isOnDemandEnabled {
+                await setOnDemand(true)
+            }
         } catch let error as NEVPNError
             where (error.code == .configurationInvalid || error.code == .configurationStale)
                 && retriesRemaining > 0 {
@@ -269,13 +286,56 @@ final class TunnelContainer: ObservableObject, Identifiable {
         }
     }
 
-    /// Stop this tunnel's session.
+    /// Stop this tunnel's session, disarming Connect On Demand first: an
+    /// armed rule would bring the tunnel straight back.
     func startDeactivation() {
         isAttemptingActivation = false
         // Only a session that is up or coming up has a stop to wait for.
         if manager.connection.status != .disconnected { stoppedByUser = true }
+        guard manager.isOnDemandEnabled else {
+            stopTunnel()
+            return
+        }
+        Task {
+            await setOnDemand(false)
+            stopTunnel()
+        }
+    }
+
+    private func stopTunnel() {
         (manager.connection as? NETunnelProviderSession)?.stopTunnel()
         refreshStatus()
+    }
+
+    /// Arm or disarm Connect On Demand and save it. A failed save keeps the
+    /// state as it was and says why.
+    @discardableResult
+    func setOnDemand(_ on: Bool) async -> Bool {
+        manager.isOnDemandEnabled = on
+        do {
+            try await manager.saveToPreferences()
+            try await manager.loadFromPreferences()
+        } catch {
+            manager.isOnDemandEnabled = !on
+            lastError = "connect on demand: \(error.localizedDescription)"
+            return false
+        }
+        isOnDemandArmed = manager.isOnDemandEnabled
+        return true
+    }
+
+    /// The Connect On Demand rule for `profile`: connect on any network, or
+    /// none (and disarmed) when the profile has it off. Armed separately, by
+    /// `startActivation`.
+    static func configureOnDemand(_ manager: NEVPNManager, for profile: TunnelProfile) {
+        if profile.connectOnDemand {
+            let rule = NEOnDemandRuleConnect()
+            rule.interfaceTypeMatch = .any
+            manager.onDemandRules = [rule]
+        } else {
+            manager.onDemandRules = nil
+            manager.isOnDemandEnabled = false
+        }
     }
 
     /// Send a one-byte query to the running tunnel process and return its raw

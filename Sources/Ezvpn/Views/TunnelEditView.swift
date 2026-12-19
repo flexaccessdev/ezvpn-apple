@@ -45,11 +45,16 @@ struct TunnelEditView: View {
 
     var body: some View {
         Form {
-            Section("Profile") {
+            Section {
                 LabeledField("Name") {
                     TextField("", text: $form.name)
                         .fieldStyle()
                 }
+                Toggle("Connect on demand", isOn: $form.connectOnDemand)
+            } header: {
+                Text("Profile")
+            } footer: {
+                Text("Once turned on, the tunnel stays on: it comes back after a restart or a network change until you turn it off.")
             }
 
             Section {

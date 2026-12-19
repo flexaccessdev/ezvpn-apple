@@ -198,6 +198,7 @@ final class TunnelsManager: ObservableObject {
             for: profile, passwordReference: passwordReference)
         manager.localizedDescription = name
         manager.isEnabled = true
+        TunnelContainer.configureOnDemand(manager, for: profile)
         do {
             try await manager.saveToPreferences()
             try await manager.loadFromPreferences()
@@ -298,6 +299,9 @@ final class TunnelsManager: ObservableObject {
             for: profile, passwordReference: passwordReference)
         tunnel.manager.localizedDescription = name
         tunnel.manager.isEnabled = true
+        // Turning the switch off disarms; turning it on arms it at the next
+        // turn-on (a running tunnel's restart below is one).
+        TunnelContainer.configureOnDemand(tunnel.manager, for: profile)
         do {
             try await tunnel.manager.saveToPreferences()
             try await tunnel.manager.loadFromPreferences()
@@ -330,7 +334,7 @@ final class TunnelsManager: ObservableObject {
             }
             throw compoundSystemError(primary: error, rollback: rollbackErrors)
         }
-        tunnel.setName(name)
+        tunnel.attach(tunnel.manager)
         tunnels.sort { tunnelNameIsLessThan($0.name, $1.name) }
 
         if tunnel.status.isInOperation {
@@ -411,6 +415,12 @@ final class TunnelsManager: ObservableObject {
         // why from the same check.
         guard !tunnel.lacksServerFingerprint else { return }
 
+        // One tunnel stays on at a time: another one armed on demand, but down
+        // between networks, is turned off too (one that is up is below).
+        for other in tunnels where other.id != tunnel.id
+            && other.isOnDemandArmed && !other.status.isInOperation {
+            await other.setOnDemand(false)
+        }
         if let active = tunnels.first(where: { $0.id != tunnel.id && $0.status.isInOperation }) {
             tunnel.isWaiting = true
             active.onDeactivated = { [weak tunnel] in

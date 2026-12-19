@@ -43,6 +43,10 @@ public struct TunnelProfile: Equatable, Identifiable, Sendable {
     /// forwarding); every other name keeps the physical network's resolvers.
     /// Empty with `dnsServers` set = all DNS goes through the tunnel.
     public var dnsMatchDomains: [String]
+    /// Connect on demand: once the tunnel is turned on, the system keeps it on
+    /// (on any network, after a reboot, after the extension is stopped) until
+    /// it is turned off by hand. See `OnDemand`. Off by default.
+    public var connectOnDemand: Bool
 
     public init(
         id: UUID = UUID(),
@@ -55,7 +59,8 @@ public struct TunnelProfile: Equatable, Identifiable, Sendable {
         routes: [String],
         routes6: [String],
         dnsServers: [String],
-        dnsMatchDomains: [String]
+        dnsMatchDomains: [String],
+        connectOnDemand: Bool = false
     ) {
         self.id = id
         self.name = name
@@ -68,6 +73,7 @@ public struct TunnelProfile: Equatable, Identifiable, Sendable {
         self.routes6 = routes6
         self.dnsServers = dnsServers
         self.dnsMatchDomains = dnsMatchDomains
+        self.connectOnDemand = connectOnDemand
     }
 }
 
@@ -95,6 +101,8 @@ public enum ProviderConfigKey {
     public static let routes6 = "routes6"
     public static let dnsServers = "dns_servers"
     public static let dnsMatchDomains = "dns_match_domains"
+    /// Read by the app only: the extension never sees on-demand.
+    public static let connectOnDemand = "connect_on_demand"
     /// `true` on a profile saved by an `EZVPN_KEYCHAIN=mock` run (see
     /// `KeychainMode`): only such a run lists it, and the extension keeps its
     /// secrets in memory instead of the System keychain. Never set otherwise.
@@ -118,6 +126,7 @@ public extension TunnelProfile {
             ProviderConfigKey.routes6: routes6,
             ProviderConfigKey.dnsServers: dnsServers,
             ProviderConfigKey.dnsMatchDomains: dnsMatchDomains,
+            ProviderConfigKey.connectOnDemand: connectOnDemand,
         ]
     }
 
@@ -142,7 +151,8 @@ public extension TunnelProfile {
             routes: conf[ProviderConfigKey.routes] as? [String] ?? [],
             routes6: conf[ProviderConfigKey.routes6] as? [String] ?? [],
             dnsServers: conf[ProviderConfigKey.dnsServers] as? [String] ?? [],
-            dnsMatchDomains: conf[ProviderConfigKey.dnsMatchDomains] as? [String] ?? []
+            dnsMatchDomains: conf[ProviderConfigKey.dnsMatchDomains] as? [String] ?? [],
+            connectOnDemand: conf[ProviderConfigKey.connectOnDemand] as? Bool ?? false
         )
     }
 }

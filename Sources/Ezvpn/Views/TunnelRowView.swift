@@ -52,7 +52,7 @@ struct TunnelRowView: View {
     }
 
     private var isOn: Bool {
-        tunnel.status.isInOperation || tunnel.isWaiting
+        tunnel.status.isInOperation || tunnel.isWaiting || tunnel.isOnDemandArmed
     }
 
     private var connectBinding: Binding<Bool> {
@@ -72,6 +72,7 @@ struct TunnelRowView: View {
 
     private var statusText: String {
         if tunnel.standbyReason != nil { return "Standby" }
+        if tunnel.isDownOnDemand { return "On demand" }
         if tunnel.isWaiting { return "Waiting…" }
         if tunnel.isRestarting { return "Reconnecting…" }
         return tunnel.status.displayText
