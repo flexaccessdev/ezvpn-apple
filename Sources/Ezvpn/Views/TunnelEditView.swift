@@ -133,12 +133,12 @@ struct TunnelEditView: View {
                         .fieldStyle()
                 }
             } header: {
-                Text("Split tunnel (IPv4 private CIDRs)")
+                Text("Tunnel routes (IPv4 CIDRs)")
             } footer: {
-                Text("The server gateway is always routed automatically; add CIDRs here to route more.")
+                Text("The server gateway is always routed automatically; add CIDRs here to route more. 0.0.0.0/0 and ::/0 route all IPv4 or IPv6 traffic (full tunnel, experimental), each only if the server assigns that address family; the local network stays off the tunnel.")
             }
 
-            Section("Split tunnel (IPv6 CIDRs)") {
+            Section("Tunnel routes (IPv6 CIDRs)") {
                 LabeledField("IPv6 routes", hint: "comma-separated, optional") {
                     TextField("", text: $form.routes6)
                         .fieldStyle()

@@ -4,8 +4,9 @@ A universal native iOS + macOS SwiftUI app running the [`ezvpn`](https://github.
 IP-over-QUIC tunnel. The packet-tunnel provider ships as an **app extension on
 iOS** and a **system extension on macOS** (the packaging Apple requires for
 Developer ID distribution outside the App Store). **Scope:** dual-stack **split
-tunnel**, optional tunnel DNS on iOS only, and macOS distribution via Developer
-ID + notarization (`scripts/create-archive-macos.sh`).
+tunnel** and experimental full tunnel, optional tunnel DNS on iOS only, and
+macOS distribution via Developer ID + notarization
+(`scripts/create-archive-macos.sh`).
 
 It links `libezvpn.xcframework` (the Rust core, built from the sibling `../ezvpn`
 repo and delivered via a local Swift package) into a `NEPacketTunnelProvider`.
@@ -43,6 +44,12 @@ The Apple Network Extension owns the `utun` interface, routing, and IP/MTU confi
   (`ezvpn_client_public_key_id`), never stored.
 - ✅ IPv4/IPv6 split tunnel. The server gateway/interface routes are always
   routed automatically; extra IPv4 and IPv6 CIDRs are optional.
+- ✅ Experimental full tunnel: `0.0.0.0/0` and `::/0` route everything, as in
+  the desktop CLI. The device's own on-link subnets stay more specific, so the
+  local network stays off the tunnel, and the underlay bypass below keeps the
+  relay and server addresses known at connect out of it (not ones learned
+  later in the session). On iOS, set tunnel DNS servers too, so name lookups go
+  through the tunnel.
 - ✅ Optional tunnel DNS on iOS, including match domains for conditional
   forwarding because iOS ignores installed DNS profiles while a VPN is active.
   The macOS build leaves the system's DNS configuration untouched.
@@ -65,12 +72,13 @@ The Apple Network Extension owns the `utun` interface, routing, and IP/MTU confi
   and the core moves the QUIC session to the new network, or reconnects it in
   place if it was lost meanwhile.
 - ✅ Refuses a network that a configured split-tunnel route overlaps (e.g.
-  routing `192.168.0.0/16` while on a `192.168.1.0/24` Wi-Fi): capturing the
-  on-link subnet would cut off the LAN, including the gateway carrying the
-  tunnel's own underlay traffic. The tunnel does not start on such a network,
-  and disconnects with the reason when the device moves onto one. It then stays
-  off: leaving that network does not bring it back, so connect again by hand. A
-  standby state that resumes on its own is on the
+  routing `192.168.0.0/16` while on a `192.168.1.0/24` Wi-Fi; the full-tunnel
+  `/0` and `/1` routes are exempt): capturing the on-link subnet would cut off
+  the LAN, including the gateway carrying the tunnel's own underlay traffic.
+  The tunnel does not start on such a network, and disconnects with the reason
+  when the device moves onto one. It then stays off: leaving that network does
+  not bring it back, so connect again by hand. A standby state that resumes on
+  its own is on the
   [core roadmap](https://github.com/flexaccessdev/ezvpn/blob/main/docs/Roadmap.md).
 - ✅ Debug: while connected, the app shows the *applied* interface state —
   assigned addresses, tunnel routes, active bypass (excluded) routes, and on

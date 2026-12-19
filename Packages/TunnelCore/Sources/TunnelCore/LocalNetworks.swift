@@ -61,9 +61,19 @@ public func localNetworks() -> [LocalNetwork] {
     return list
 }
 
+/// Prefixes at or below this length are the full-tunnel mechanism (the
+/// default route `/0`, or the `/1` halves that cover it) and are exempt from
+/// the overlap check: the device's own on-link subnet routes are more specific,
+/// so the local network stays off the tunnel, and the core's `excludedRoutes`
+/// keep the relay and server underlay addresses out of it. Without the
+/// exemption every full-tunnel profile would be refused on every network.
+/// Matches the desktop client's `EXEMPT_MAX_PREFIX_LEN`.
+let fullTunnelMaxPrefix = 1
+
 /// The first configured split-tunnel prefix that overlaps a network the
 /// device is currently on, rendered as the reason the tunnel cannot run there;
-/// nil when clear.
+/// nil when clear. Full-tunnel prefixes (see `fullTunnelMaxPrefix`) never
+/// conflict.
 /// Malformed CIDRs are skipped here — the caller drops them from the applied
 /// route set anyway. `localNetworks` defaults to the live interface list; it
 /// is a parameter so the logic is testable with a fixed fixture.
@@ -75,7 +85,9 @@ public func splitTunnelConflict(
     for (cidrs, family) in [(routes, AF_INET), (routes6, AF_INET6)] {
         let byteCount = family == AF_INET ? 4 : 16
         for cidr in cidrs {
-            guard let (bytes, prefix) = parseCIDR(cidr, family: family) else { continue }
+            guard let (bytes, prefix) = parseCIDR(cidr, family: family),
+                  prefix > fullTunnelMaxPrefix
+            else { continue }
             for local in locals where local.bytes.count == byteCount {
                 if prefixesOverlap(bytes, prefix, local.bytes, local.prefix) {
                     return "split-tunnel route \(cidr) overlaps "

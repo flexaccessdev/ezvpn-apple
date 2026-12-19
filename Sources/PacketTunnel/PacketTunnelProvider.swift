@@ -255,9 +255,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             return
         }
 
-        // Configure the tunnel interface. Split tunnel: only the configured
-        // prefixes are routed through us; overlapping server underlay addresses
-        // are carved back out via excludedRoutes; everything else stays off.
+        // Configure the tunnel interface. Only the configured prefixes are
+        // routed through us (everything for a full tunnel, 0.0.0.0/0 or ::/0);
+        // overlapping relay and server underlay addresses are carved back out
+        // via excludedRoutes; everything else stays off.
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: remoteAddr)
 
         // User route lists are optional: the server advertises a host mask
