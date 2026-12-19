@@ -100,12 +100,16 @@ private struct MenuBarTunnelButton: View {
         if blockedByFingerprint {
             return "\(tunnel.name) — No server key fingerprint"
         }
+        if tunnel.standbyReason != nil {
+            return "Disconnect \(tunnel.name) — Standby"
+        }
         return "\(isOn ? "Disconnect" : "Connect") \(tunnel.name)"
     }
 
     private var statusSymbol: String {
         if tunnel.isWaiting { return "clock" }
         if tunnel.isRestarting { return "arrow.triangle.2.circlepath" }
+        if tunnel.standbyReason != nil { return "pause.circle" }
         switch tunnel.status {
         case .invalid: return "exclamationmark.triangle"
         case .disconnected: return "lock.shield"

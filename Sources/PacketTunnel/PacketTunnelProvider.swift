@@ -32,14 +32,33 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     }
     #endif
 
-    /// What was actually applied to the interface (assigned addresses, tunnel
-    /// routes, bypass routes, MTU), kept so the app can query it over
-    /// `handleAppMessage` — the same runtime-configuration mechanism the
-    /// WireGuard app uses. Accessed on `workQueue` only.
-    private var runtimeConfig: [String: Any]?
+    /// The session's full network settings: what the interface carries while
+    /// the tunnel routes. Accessed on `workQueue` only.
+    private var activeSettings: NEPacketTunnelNetworkSettings?
 
-    /// Set when `stopTunnel` runs, or a network overlap cancels the tunnel,
-    /// possibly while `ezvpn_connect` is still in flight (there is no handle
+    /// What was last applied to the interface: `activeSettings`, or their
+    /// standby form. The app queries it over `handleAppMessage` — the same
+    /// runtime-configuration mechanism the WireGuard app uses. Accessed on
+    /// `workQueue` only.
+    private var appliedSettings: NEPacketTunnelNetworkSettings?
+
+    /// Why the tunnel is on standby (the overlap), or nil while it routes. On
+    /// standby the interface keeps its addresses but no routes or DNS, so the
+    /// local network works normally, and the session stays up; the routes come
+    /// back once no route overlaps. Accessed on `workQueue` only.
+    private var standbyReason: String?
+
+    /// The library is reconnecting a lost session in place
+    /// (`EZVPN_EVENT_RECONNECTING` until `EZVPN_EVENT_RECONNECTED`).
+    /// Accessed on `workQueue` only.
+    private var sessionReconnecting = false
+
+    /// `reconnectAfresh` is replacing the session. Accessed on `workQueue`
+    /// only.
+    private var replacingSession = false
+
+    /// Set when `stopTunnel` runs, or the tunnel is cancelled, possibly while
+    /// `ezvpn_connect` is still in flight (there is no handle
     /// to stop yet). The connect path checks it once the
     /// handshake returns and tears down instead of proceeding. Accessed on
     /// `workQueue` only.
@@ -48,8 +67,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Watches the physical network while the tunnel runs. The tunnel stays up
     /// across a change — Wi-Fi ↔ cellular, different Wi-Fi, network lost — and
     /// the Rust core moves the session to the new network or reconnects it in
-    /// place; only a network whose subnet a split-tunnel route overlaps ends it
-    /// (see `handlePathUpdate`). Accessed on `workQueue` only.
+    /// place; a network whose subnet a split-tunnel route overlaps puts it on
+    /// standby (see `handlePathUpdate`). Accessed on `workQueue` only.
     private var networkMonitor: NWPathMonitor?
 
     /// The inputs of the last `connectAndStart`, kept so a `RECONFIGURE`
@@ -143,16 +162,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         let dnsMatchDomains: [String] = []
         #endif
 
-        // Refuse to start when a configured split-tunnel prefix overlaps the
-        // network the device is currently on: routing the local subnet into the
-        // tunnel would cut off on-link hosts — including the gateway carrying
-        // the tunnel's own underlay traffic.
-        if let conflict = splitTunnelConflict(routes: routes, routes6: routes6) {
-            os_log("refusing to start: %{public}@", log: log, type: .error, conflict)
-            completionHandler(Self.error("refusing to start: \(conflict)"))
-            return
-        }
-
         // Build the FFI config JSON. routes/routes6 are forwarded so the core can
         // compute which server underlay addresses overlap and must be excluded.
         var configDict: [String: Any] = [
@@ -221,8 +230,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // `handle` is stored into `self.handle` only once all validation below
         // has passed (just before setTunnelNetworkSettings), so these pre-flight
         // error paths only need to stop the local handle. All access to
-        // `self.handle` is confined to `workQueue`, mirroring `runtimeConfig`,
-        // so stopTunnel and the async completion below can never race into a
+        // `self.handle` is confined to `workQueue`, like the rest of the
+        // session state, so stopTunnel and the async completion below can never race into a
         // double `ezvpn_stop` (which would double-free the handle). A stop that
         // arrived while the connect was in flight is caught via `stopRequested`
         // on `workQueue` below.
@@ -321,10 +330,150 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         }
         #endif
 
-        // Snapshot of what is being applied, for the app's debug UI (served
-        // via handleAppMessage). Built from the settings object itself so it
-        // reports the routes actually installed, not the ones requested.
-        var runtime: [String: Any] = ["mtu": mtu]
+        // Publish the handle so stopTunnel can find it, then keep every further
+        // touch of it on workQueue. If stopTunnel already ran while the connect
+        // was in flight, it has completed with nothing to stop — tear down the
+        // fresh handle here instead of proceeding with a dead session.
+        workQueue.async {
+            if self.stopRequested {
+                ezvpn_stop(handle)
+                completionHandler(Self.error("tunnel stopped during connect"))
+                return
+            }
+            self.handle = handle
+            self.applySettingsAndRun(settings, completionHandler: completionHandler)
+        }
+    }
+
+    /// Apply the tunnel network settings and hand the utun fd to the Rust data
+    /// loop. Called on `workQueue` with `self.handle` already published; the
+    /// settings are applied synchronously (see `applyNetworkSettings`), so
+    /// nothing else on `workQueue` runs in between.
+    private func applySettingsAndRun(
+        _ settings: NEPacketTunnelNetworkSettings,
+        completionHandler: @escaping (Error?) -> Void
+    ) {
+        guard let handle else {
+            completionHandler(Self.error("tunnel stopped during setup"))
+            return
+        }
+        // A tunnel that starts, or a session replaced (`reconnectAfresh`), on a
+        // network a split-tunnel route overlaps comes up on standby.
+        let conflict = currentConflict()
+        activeSettings = settings
+        standbyReason = conflict
+        let target = currentTargetSettings(settings)
+        if let error = applyNetworkSettings(target) {
+            os_log("setTunnelNetworkSettings failed: %{public}@",
+                   log: log, type: .error, error.localizedDescription)
+            ezvpn_stop(handle)
+            self.handle = nil
+            completionHandler(error)
+            return
+        }
+        appliedSettings = target
+
+        guard let fd = tunnelFileDescriptor else {
+            ezvpn_stop(handle)
+            self.handle = nil
+            completionHandler(Self.error("could not locate utun fd"))
+            return
+        }
+
+        // The library reconnects a lost session in place and reports
+        // progress through handleTunnelEvent. `self` outlives the
+        // handle: the provider lives as long as the extension process,
+        // and no event is delivered after ezvpn_stop.
+        let rc = ezvpn_run(handle, fd, Self.tunnelEventCallback,
+                           Unmanaged.passUnretained(self).toOpaque())
+        if rc != 0 {
+            ezvpn_stop(handle)
+            self.handle = nil
+            completionHandler(Self.error("ezvpn_run failed (rc=\(rc))"))
+            return
+        }
+        os_log("tunnel running on fd %d", log: log, type: .info, fd)
+        if let conflict {
+            os_log("standing by: %{public}@", log: log, type: .error, conflict)
+        }
+        // Its first update re-checks the network, which may have changed since
+        // the check above.
+        if networkMonitor == nil { startNetworkMonitor() }
+        completionHandler(nil)
+        // After the completion: a start on standby shows as reasserting only
+        // once the OS has it connected.
+        updateReasserting()
+    }
+
+    /// The settings the interface should carry now: `active` while the tunnel
+    /// routes, their standby form while a route overlaps the network.
+    private func currentTargetSettings(
+        _ active: NEPacketTunnelNetworkSettings
+    ) -> NEPacketTunnelNetworkSettings {
+        standbyReason == nil ? active : Self.standbySettings(from: active)
+    }
+
+    /// Apply `settings` and wait until the system has taken them, as
+    /// WireGuardAdapter does: blocking `workQueue` meanwhile keeps every change
+    /// to the interface in queue order, so a standby that begins while a
+    /// session is being set up, or ends right after it began, can never land
+    /// out of order. `setTunnelNetworkSettings` sometimes never calls back;
+    /// after 5 s this goes on as if it had succeeded. Runs on `workQueue`.
+    private func applyNetworkSettings(_ settings: NEPacketTunnelNetworkSettings) -> Error? {
+        final class Outcome: @unchecked Sendable {
+            let lock = NSLock()
+            var error: Error?
+        }
+        let outcome = Outcome()
+        let done = DispatchSemaphore(value: 0)
+        setTunnelNetworkSettings(settings) { error in
+            outcome.lock.lock()
+            outcome.error = error
+            outcome.lock.unlock()
+            done.signal()
+        }
+        if done.wait(timeout: .now() + 5) == .timedOut {
+            os_log("setTunnelNetworkSettings did not return within 5 s; going on",
+                   log: log, type: .error)
+            return nil
+        }
+        outcome.lock.lock()
+        defer { outcome.lock.unlock() }
+        return outcome.error
+    }
+
+    /// `active` with every route and the DNS settings taken out: the interface
+    /// keeps its addresses and MTU, so the session goes on, but no traffic is
+    /// routed into the tunnel.
+    private static func standbySettings(
+        from active: NEPacketTunnelNetworkSettings
+    ) -> NEPacketTunnelNetworkSettings {
+        let settings = NEPacketTunnelNetworkSettings(
+            tunnelRemoteAddress: active.tunnelRemoteAddress)
+        if let v4 = active.ipv4Settings {
+            let ipv4 = NEIPv4Settings(addresses: v4.addresses, subnetMasks: v4.subnetMasks)
+            ipv4.includedRoutes = []
+            settings.ipv4Settings = ipv4
+        }
+        if let v6 = active.ipv6Settings {
+            let ipv6 = NEIPv6Settings(
+                addresses: v6.addresses, networkPrefixLengths: v6.networkPrefixLengths)
+            ipv6.includedRoutes = []
+            settings.ipv6Settings = ipv6
+        }
+        settings.mtu = active.mtu
+        return settings
+    }
+
+    /// Snapshot of what is applied, for the app's debug UI (served via
+    /// handleAppMessage). Built from the settings object itself so it reports
+    /// the routes actually installed, not the ones requested; `standby` carries
+    /// the overlap while the tunnel stands by.
+    private static func runtimeSnapshot(
+        _ settings: NEPacketTunnelNetworkSettings, standby: String?
+    ) -> [String: Any] {
+        var runtime: [String: Any] = [:]
+        if let mtu = settings.mtu { runtime["mtu"] = mtu.intValue }
         if let ipv4 = settings.ipv4Settings {
             runtime["assigned_ip"] = ipv4.addresses.first
             runtime["included_routes"] = (ipv4.includedRoutes ?? []).map(Self.cidrString)
@@ -341,94 +490,16 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             runtime["dns_match_domains"] = dns.matchDomains ?? []
         }
         #endif
-
-        // Publish the handle so stopTunnel can find it, then keep every further
-        // touch of it on workQueue. If stopTunnel already ran while the connect
-        // was in flight, it has completed with nothing to stop — tear down the
-        // fresh handle here instead of proceeding with a dead session.
-        workQueue.async {
-            if self.stopRequested {
-                ezvpn_stop(handle)
-                completionHandler(Self.error("tunnel stopped during connect"))
-                return
-            }
-            self.handle = handle
-            self.applySettingsAndRun(settings, runtime: runtime,
-                                     completionHandler: completionHandler)
-        }
+        if let standby { runtime["standby"] = standby }
+        return runtime
     }
 
-    /// Apply the tunnel network settings and hand the utun fd to the Rust data
-    /// loop. Called on `workQueue` with `self.handle` already published.
-    private func applySettingsAndRun(
-        _ settings: NEPacketTunnelNetworkSettings,
-        runtime: [String: Any],
-        completionHandler: @escaping (Error?) -> Void
-    ) {
-        setTunnelNetworkSettings(settings) { [weak self] error in
-            guard let self else { return }
-            self.workQueue.async {
-                // A concurrent stopTunnel may have already stopped and cleared
-                // the handle while these settings were being applied. Re-read it
-                // on workQueue and bail if it's gone, so we never run or stop a
-                // freed handle.
-                guard let handle = self.handle else {
-                    completionHandler(Self.error("tunnel stopped during setup"))
-                    return
-                }
-                // A network overlap may have cancelled the tunnel meanwhile,
-                // with the OS yet to call stopTunnel.
-                if self.stopRequested {
-                    ezvpn_stop(handle)
-                    self.handle = nil
-                    completionHandler(Self.error("tunnel stopped during setup"))
-                    return
-                }
-                if let error {
-                    os_log("setTunnelNetworkSettings failed: %{public}@",
-                           log: self.log, type: .error, error.localizedDescription)
-                    ezvpn_stop(handle)
-                    self.handle = nil
-                    completionHandler(error)
-                    return
-                }
-
-                guard let fd = self.tunnelFileDescriptor else {
-                    ezvpn_stop(handle)
-                    self.handle = nil
-                    completionHandler(Self.error("could not locate utun fd"))
-                    return
-                }
-
-                // The library reconnects a lost session in place and reports
-                // progress through handleTunnelEvent. `self` outlives the
-                // handle: the provider lives as long as the extension process,
-                // and no event is delivered after ezvpn_stop.
-                let rc = ezvpn_run(handle, fd, Self.tunnelEventCallback,
-                                   Unmanaged.passUnretained(self).toOpaque())
-                if rc != 0 {
-                    ezvpn_stop(handle)
-                    self.handle = nil
-                    completionHandler(Self.error("ezvpn_run failed (rc=\(rc))"))
-                    return
-                }
-                os_log("tunnel running on fd %d", log: self.log, type: .info, fd)
-                self.runtimeConfig = runtime
-                // The network may have changed since startTunnel's check: the
-                // monitor only starts below.
-                if let conflict = self.currentConflict() {
-                    os_log("not starting the tunnel: %{public}@",
-                           log: self.log, type: .error, conflict)
-                    ezvpn_stop(handle)
-                    self.handle = nil
-                    self.runtimeConfig = nil
-                    completionHandler(Self.error("disconnected: \(conflict)"))
-                    return
-                }
-                if self.networkMonitor == nil { self.startNetworkMonitor() }
-                completionHandler(nil)
-            }
-        }
+    /// Show the tunnel as reasserting while it carries no traffic: on standby,
+    /// while the library reconnects a lost session, and while
+    /// `reconnectAfresh` replaces it. Runs on `workQueue`.
+    private func updateReasserting() {
+        let wanted = standbyReason != nil || sessionReconnecting || replacingSession
+        if reasserting != wanted { reasserting = wanted }
     }
 
     /// C trampoline for `ezvpn_run` events; runs on a library thread.
@@ -447,10 +518,12 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         case EZVPN_EVENT_RECONNECTING:
             os_log("session lost, reconnecting: %{public}@", log: log, type: .info,
                    message ?? "")
-            reasserting = true
+            sessionReconnecting = true
+            updateReasserting()
         case EZVPN_EVENT_RECONNECTED:
             os_log("session reconnected", log: log, type: .info)
-            reasserting = false
+            sessionReconnecting = false
+            updateReasserting()
         case EZVPN_EVENT_RECONFIGURE:
             os_log("server changed network settings, reconnecting afresh: %{public}@",
                    log: log, type: .info, message ?? "")
@@ -458,35 +531,51 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         default:
             os_log("tunnel ended: %{public}@", log: log, type: .error,
                    message ?? "closed")
-            cancelTunnelWithError(Self.error(message ?? "The tunnel was closed."))
+            cancel(with: Self.error(message ?? "The tunnel was closed."))
         }
     }
 
     /// Replace the session after a `RECONFIGURE`: stop the old handle, then run
     /// the start path again, which re-applies the new network settings to the
-    /// same tunnel. Runs on `workQueue`.
+    /// same tunnel (in their standby form if a route overlaps the network by
+    /// then). The old settings stay applied meanwhile, and standby goes on
+    /// switching them. Runs on `workQueue`.
     private func reconnectAfresh() {
         guard let handle, let params = lastStart else { return }
-        reasserting = true
+        replacingSession = true
+        sessionReconnecting = false
+        updateReasserting()
         ezvpn_stop(handle)
         self.handle = nil
-        runtimeConfig = nil
         DispatchQueue.global(qos: .userInitiated).async {
             self.connectAndStart(params) { [weak self] error in
                 guard let self else { return }
                 self.workQueue.async {
                     // Already ending: keep the reason it was cancelled with.
                     guard !self.stopRequested else { return }
+                    self.replacingSession = false
                     if let error {
                         os_log("reconnect failed: %{public}@", log: self.log, type: .error,
                                error.localizedDescription)
-                        self.cancelTunnelWithError(error)
+                        self.cancel(with: error)
                     } else {
-                        self.reasserting = false
+                        self.updateReasserting()
                     }
                 }
             }
         }
+    }
+
+    /// End the tunnel from the provider's side: stop watching the network
+    /// (teardown itself perturbs the path) and keep a reconnect in flight from
+    /// publishing a new handle, then cancel through the OS, which calls
+    /// `stopTunnel` for the actual teardown and surfaces `error` to the app
+    /// through `fetchLastDisconnectError`. Runs on `workQueue`.
+    private func cancel(with error: Error) {
+        stopRequested = true
+        networkMonitor?.cancel()
+        networkMonitor = nil
+        cancelTunnelWithError(error)
     }
 
     /// Begin watching the physical network. Called on `workQueue` once the
@@ -501,30 +590,40 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         networkMonitor = monitor
     }
 
-    /// Keep the tunnel across a change of the physical network unless the new
-    /// network's subnet overlaps a split-tunnel route (runs on `workQueue`):
-    /// routing a subnet the device is on into the tunnel cuts off its hosts,
-    /// the gateway carrying the tunnel's own traffic included, which is why
-    /// `startTunnel` refuses it too. Checked on every update, since a network's
+    /// Keep the tunnel across a change of the physical network, and put it on
+    /// standby while the network's subnet overlaps a split-tunnel route (runs on
+    /// `workQueue`): routing a subnet the device is on into the tunnel cuts off
+    /// its hosts, the gateway carrying the tunnel's own traffic included.
+    /// Standby withdraws the routes but keeps the session, and the routes come
+    /// back once no route overlaps. Checked on every update, since a network's
     /// addresses can arrive after the network itself, and also while
-    /// `reconnectAfresh` is replacing the handle, since the routes stay
-    /// installed meanwhile. Cancelling goes through
-    /// the OS, which calls `stopTunnel` for the actual teardown and surfaces the
-    /// reason to the app through `fetchLastDisconnectError`.
+    /// `reconnectAfresh` is replacing the handle, since the old settings stay
+    /// applied meanwhile.
     private func handlePathUpdate(_ path: Network.NWPath) {
-        guard let conflict = currentConflict() else {
-            os_log("network path: %{public}@", log: log, type: .info,
-                   Self.pathDescription(path))
-            return
+        guard !stopRequested, let active = activeSettings else { return }
+        os_log("network path: %{public}@", log: log, type: .info,
+               Self.pathDescription(path))
+        let conflict = currentConflict()
+        guard conflict != standbyReason else { return }
+        let wasStandby = standbyReason != nil
+        standbyReason = conflict
+        if let conflict {
+            os_log("standing by: %{public}@", log: log, type: .error, conflict)
+        } else {
+            os_log("resuming: no route overlaps the network now", log: log, type: .info)
         }
-        os_log("disconnecting: %{public}@", log: log, type: .error, conflict)
-        // Stop watching before cancelling: teardown itself perturbs the path,
-        // and one cancel is enough. A reconnect in flight must not publish a
-        // new handle either.
-        stopRequested = true
-        networkMonitor?.cancel()
-        networkMonitor = nil
-        cancelTunnelWithError(Self.error("disconnected: \(conflict)"))
+        // A different overlap while already on standby changes only the reason.
+        if wasStandby != (conflict != nil) {
+            let target = currentTargetSettings(active)
+            if let error = applyNetworkSettings(target) {
+                os_log("setTunnelNetworkSettings failed: %{public}@",
+                       log: log, type: .error, error.localizedDescription)
+                cancel(with: error)
+                return
+            }
+            appliedSettings = target
+        }
+        updateReasserting()
     }
 
     /// The overlap between the running profile's split-tunnel routes and the
@@ -565,7 +664,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 ezvpn_stop(handle)
                 self.handle = nil
             }
-            runtimeConfig = nil
+            activeSettings = nil
+            appliedSettings = nil
+            standbyReason = nil
             os_log("tunnel stopped", log: log, type: .info)
             completionHandler()
         }
@@ -573,7 +674,8 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// App <-> extension query channel, using the WireGuard app's protocol:
     /// a single byte selects the query. Byte 0 means "get runtime
-    /// configuration" (the applied network config as JSON); byte 1 means
+    /// configuration" (the applied network config as JSON, with the overlap
+    /// under `standby` while the tunnel stands by); byte 1 means
     /// "snapshot the live iroh connection path(s) and custom-relay health"
     /// (the `ezvpn_conn_path` JSON); byte 2 means "which build is this
     /// process" (this extension's `BundleVersion`, so the app can spot a stale
@@ -592,8 +694,10 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         case 0:
             workQueue.async { [self] in
                 guard
-                    let runtimeConfig,
-                    let data = try? JSONSerialization.data(withJSONObject: runtimeConfig)
+                    handle != nil,
+                    let appliedSettings,
+                    let data = try? JSONSerialization.data(withJSONObject:
+                        Self.runtimeSnapshot(appliedSettings, standby: standbyReason))
                 else {
                     completionHandler(nil)
                     return

@@ -13,7 +13,8 @@ struct TunnelDetailView: View {
     @State private var confirmingDelete = false
 
     private var isConnecting: Bool {
-        tunnel.status == .connecting || tunnel.status == .reasserting
+        tunnel.status == .connecting
+            || (tunnel.status == .reasserting && tunnel.standbyReason == nil)
             || tunnel.isWaiting || tunnel.isRestarting
     }
 
@@ -27,7 +28,7 @@ struct TunnelDetailView: View {
             Section("Status") {
                 HStack(spacing: 10) {
                     Circle()
-                        .fill(tunnel.status.indicatorColor)
+                        .fill(tunnel.indicatorColor)
                         .frame(width: 10, height: 10)
                     Text(statusText)
                     Spacer()
@@ -41,6 +42,10 @@ struct TunnelDetailView: View {
                     Text(TunnelContainer.missingFingerprintNotice)
                         .foregroundStyle(.orange).font(.footnote)
                 }
+                if let reason = tunnel.standbyReason {
+                    Text("Standing by: \(reason). The routes come back on their own once you leave that network.")
+                        .foregroundStyle(.secondary).font(.footnote)
+                }
                 if let err = tunnel.lastError {
                     Text(err).foregroundStyle(.red).font(.footnote)
                 }
@@ -48,7 +53,8 @@ struct TunnelDetailView: View {
 
             // Live routing state reported by the tunnel process itself, so
             // what's on screen is what the interface actually got.
-            if tunnel.status == .connected, let info = tunnel.runtimeInfo {
+            if tunnel.status == .connected || tunnel.standbyReason != nil,
+               let info = tunnel.runtimeInfo {
                 Section {
                     if let ip = info.assignedIP {
                         RouteRow(title: "Assigned IPv4", values: [ip])
@@ -139,6 +145,7 @@ struct TunnelDetailView: View {
     }
 
     private var statusText: String {
+        if tunnel.standbyReason != nil { return "Standby" }
         if tunnel.isWaiting { return "Waiting…" }
         if tunnel.isRestarting { return "Reconnecting…" }
         return tunnel.status.displayText

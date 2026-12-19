@@ -14,7 +14,8 @@ final class TunnelSnapshotDecoderTests: XCTestCase {
           "bypass_routes": ["203.0.113.1/32"],
           "bypass_routes6": ["2001:db8::1/128"],
           "dns_servers": ["10.0.0.53"],
-          "dns_match_domains": ["corp.example"]
+          "dns_match_domains": ["corp.example"],
+          "standby": "split-tunnel route 192.168.1.0/24 overlaps current network 192.168.1.0/24 on en0"
         }
         """#.utf8)
 
@@ -29,6 +30,9 @@ final class TunnelSnapshotDecoderTests: XCTestCase {
         XCTAssertEqual(info.bypassRoutes6, ["2001:db8::1/128"])
         XCTAssertEqual(info.dnsServers, ["10.0.0.53"])
         XCTAssertEqual(info.dnsMatchDomains, ["corp.example"])
+        XCTAssertEqual(
+            info.standbyReason,
+            "split-tunnel route 192.168.1.0/24 overlaps current network 192.168.1.0/24 on en0")
     }
 
     func testRuntimeInfoDefaultsMissingCollectionsToEmpty() throws {
@@ -45,6 +49,7 @@ final class TunnelSnapshotDecoderTests: XCTestCase {
         XCTAssertTrue(info.bypassRoutes6.isEmpty)
         XCTAssertTrue(info.dnsServers.isEmpty)
         XCTAssertTrue(info.dnsMatchDomains.isEmpty)
+        XCTAssertNil(info.standbyReason)
     }
 
     func testRuntimeInfoRejectsMalformedOrNonObjectJSON() {

@@ -24,6 +24,15 @@ extension NEVPNStatus {
     }
 }
 
+extension TunnelContainer {
+    /// The status dot's color: yellow on standby, so it reads apart from
+    /// the orange of connecting and reconnecting, which the OS reports the
+    /// same way (reasserting).
+    var indicatorColor: Color {
+        standbyReason != nil ? .yellow : status.indicatorColor
+    }
+}
+
 extension View {
     /// Shared text-entry behavior with the UIKit-only capitalization modifier
     /// applied only where it exists.

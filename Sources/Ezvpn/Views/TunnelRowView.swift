@@ -13,7 +13,7 @@ struct TunnelRowView: View {
             NavigationLink(value: tunnel.id) {
                 HStack(spacing: 10) {
                     Circle()
-                        .fill(tunnel.status.indicatorColor)
+                        .fill(tunnel.indicatorColor)
                         .frame(width: 10, height: 10)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(tunnel.name)
@@ -39,6 +39,8 @@ struct TunnelRowView: View {
             Toggle("", isOn: connectBinding)
                 .labelsHidden()
                 .toggleStyle(.switch)
+                // On, but standing by: match the status dot.
+                .tint(tunnel.standbyReason != nil ? tunnel.indicatorColor : nil)
                 .disabled(tunnel.status == .disconnecting || blockedByFingerprint)
         }
     }
@@ -69,6 +71,7 @@ struct TunnelRowView: View {
     }
 
     private var statusText: String {
+        if tunnel.standbyReason != nil { return "Standby" }
         if tunnel.isWaiting { return "Waiting…" }
         if tunnel.isRestarting { return "Reconnecting…" }
         return tunnel.status.displayText
