@@ -111,3 +111,21 @@ public func cidrDescription(_ bytes: [UInt8], _ prefix: Int) -> String {
     }
     return rendered ? "\(String(cString: buf))/\(prefix)" : "?/\(prefix)"
 }
+
+/// The routes to install for configured CIDRs: a default route (`/0`) becomes
+/// its two `/1` halves (`0.0.0.0/1` + `128.0.0.0/1`, `::/1` + `8000::/1`), and
+/// every other CIDR passes through unchanged. Together the halves cover the
+/// whole family, but no `/0` reaches `includedRoutes`: a default route there
+/// makes the tunnel macOS's primary network service, which takes its DNS from
+/// the tunnel, and the extension sets none on macOS, so name resolution would
+/// stop. With the halves the physical network stays primary and keeps its DNS,
+/// as with the desktop client's `expand_default_route*`. `family` is
+/// `AF_INET` or `AF_INET6`.
+public func expandDefaultRoutes(_ cidrs: [String], family: Int32) -> [String] {
+    cidrs.flatMap { cidr -> [String] in
+        guard let (_, prefix) = parseCIDR(cidr, family: family), prefix == 0 else {
+            return [cidr]
+        }
+        return family == AF_INET ? ["0.0.0.0/1", "128.0.0.0/1"] : ["::/1", "8000::/1"]
+    }
+}

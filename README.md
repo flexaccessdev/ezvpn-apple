@@ -45,8 +45,10 @@ The Apple Network Extension owns the `utun` interface, routing, and IP/MTU confi
 - ✅ IPv4/IPv6 split tunnel. The server gateway/interface routes are always
   routed automatically; extra IPv4 and IPv6 CIDRs are optional.
 - ✅ Experimental full tunnel: `0.0.0.0/0` and `::/0` route everything, as in
-  the desktop CLI. The device's own on-link subnets stay more specific, so the
-  local network stays off the tunnel, and the underlay bypass below keeps the
+  the desktop CLI, and are installed as their `/1` halves the same way, so the
+  physical network stays the primary service and keeps its DNS. The device's
+  own on-link subnets stay more specific, so the local network stays off the
+  tunnel, and the underlay bypass below keeps the
   relay and server addresses known at connect out of it (not ones learned
   later in the session). On iOS, set tunnel DNS servers too, so name lookups go
   through the tunnel.

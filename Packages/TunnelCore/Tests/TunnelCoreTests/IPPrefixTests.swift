@@ -124,6 +124,23 @@ final class IPPrefixTests: XCTestCase {
         let v6 = parseCIDR("fd12:3456:789a::42/48", family: AF_INET6)!
         XCTAssertEqual(cidrDescription(v6.bytes, v6.prefix), "fd12:3456:789a::/48")
     }
+
+    // MARK: - expandDefaultRoutes
+
+    func testDefaultRouteBecomesHalves() {
+        XCTAssertEqual(
+            expandDefaultRoutes(["0.0.0.0/0"], family: AF_INET), ["0.0.0.0/1", "128.0.0.0/1"])
+        XCTAssertEqual(expandDefaultRoutes(["::/0"], family: AF_INET6), ["::/1", "8000::/1"])
+    }
+
+    func testOtherRoutesPassThroughInOrder() {
+        XCTAssertEqual(
+            expandDefaultRoutes(["10.0.0.0/8", "0.0.0.0/0", "not-a-cidr"], family: AF_INET),
+            ["10.0.0.0/8", "0.0.0.0/1", "128.0.0.0/1", "not-a-cidr"])
+        XCTAssertEqual(
+            expandDefaultRoutes(["0.0.0.0/1", "fd00::/8"], family: AF_INET),
+            ["0.0.0.0/1", "fd00::/8"])
+    }
 }
 
 final class SplitTunnelConflictTests: XCTestCase {
