@@ -363,6 +363,13 @@ final class TunnelsManager: ObservableObject {
         }
         tunnels.removeAll { $0.id == tunnel.id }
         refreshMenuBarIconState()
+        #if os(macOS)
+        // The extension's System-keychain copy goes at the next connect. A
+        // mock profile's copy lived in the extension's memory only.
+        if !TunnelContainer.isMockKeychain(tunnel.manager) {
+            DaemonSecretForgets().add(tunnel.id)
+        }
+        #endif
         var deleteErrors: [Error] = []
         do {
             try AuthKeyKeychain.delete(for: tunnel.id)

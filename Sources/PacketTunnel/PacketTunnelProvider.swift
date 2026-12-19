@@ -36,6 +36,25 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     private static func daemonKeychain(conf: [String: Any]) -> AuthKeyKeychainClient {
         conf[ProviderConfigKey.mockKeychain] as? Bool == true ? mockKeychain.client : .security
     }
+
+    /// Delete the System-keychain copies of the profiles the app deleted since
+    /// its last connect (it cannot: they are this daemon's). Only real
+    /// profiles are listed, so this goes to the System keychain whatever this
+    /// profile is.
+    private static func forgetDeletedProfiles(options: [String: NSObject]?, log: OSLog) {
+        guard let ids = options?[TunnelStartOption.forgetProfileIDs] as? [String] else { return }
+        for case let profileID? in ids.map(UUID.init(uuidString:)) {
+            for service in [AuthKeyKeychain.service, AuthKeyKeychain.relayService] {
+                do {
+                    try AuthKeyKeychain.deleteDaemonSecret(for: profileID, service: service)
+                } catch {
+                    os_log(
+                        "could not delete a deleted profile's secret: %{public}@",
+                        log: log, type: .error, error.localizedDescription)
+                }
+            }
+        }
+    }
     #endif
 
     /// The session's full network settings: what the interface carries while
@@ -124,6 +143,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
             let keychain = Self.daemonKeychain(conf: conf)
+            Self.forgetDeletedProfiles(options: options, log: log)
             if let optionKey = options?[TunnelStartOption.authKey] as? String,
                !optionKey.isEmpty {
                 authKey = optionKey
