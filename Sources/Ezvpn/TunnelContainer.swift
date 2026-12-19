@@ -245,7 +245,7 @@ final class TunnelContainer: ObservableObject, Identifiable {
         let options: [String: NSObject]?
         #if os(macOS)
         // A mock run leaves the real list (and the System keychain) alone.
-        let forgets = KeychainBackend.current.isMock ? [] : DaemonSecretForgets().all
+        let forgets = KeychainBackend.current.isMock ? [] : DaemonSecretForgets().pending()
         // The system extension (a root daemon) cannot read the user's
         // data-protection keychain, so every app-initiated connect hands it
         // the secrets; the provider persists them in the System keychain for
@@ -273,9 +273,6 @@ final class TunnelContainer: ObservableObject, Identifiable {
         do {
             isAttemptingActivation = true
             try (manager.connection as? NETunnelProviderSession)?.startTunnel(options: options)
-            #if os(macOS)
-            if !forgets.isEmpty { DaemonSecretForgets().remove(forgets) }
-            #endif
             refreshStatus()
             // Armed after the start, not before: on macOS this app-initiated
             // start is what hands the extension the secrets it keeps for the
