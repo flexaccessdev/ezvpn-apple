@@ -71,7 +71,7 @@ public func localNetworks() -> [LocalNetwork] {
 let fullTunnelMaxPrefix = 1
 
 /// The first configured split-tunnel prefix that overlaps a network the
-/// device is currently on, rendered as the reason the tunnel cannot run there;
+/// device is currently on, rendered as the reason the tunnel stands by there;
 /// nil when clear. Full-tunnel prefixes (see `fullTunnelMaxPrefix`) never
 /// conflict.
 /// Malformed CIDRs are skipped here — the caller drops them from the applied

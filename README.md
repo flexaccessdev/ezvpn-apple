@@ -73,15 +73,16 @@ The Apple Network Extension owns the `utun` interface, routing, and IP/MTU confi
   (Wi-Fi ↔ cellular, different Wi-Fi, network lost and back) the tunnel stays up
   and the core moves the QUIC session to the new network, or reconnects it in
   place if it was lost meanwhile.
-- ✅ Refuses a network that a configured split-tunnel route overlaps (e.g.
+- ✅ Stands by on a network that a configured split-tunnel route overlaps (e.g.
   routing `192.168.0.0/16` while on a `192.168.1.0/24` Wi-Fi; the full-tunnel
   `/0` and `/1` routes are exempt): capturing the on-link subnet would cut off
   the LAN, including the gateway carrying the tunnel's own underlay traffic.
-  The tunnel does not start on such a network, and disconnects with the reason
-  when the device moves onto one. It then stays off: leaving that network does
-  not bring it back, so connect again by hand. A standby state that resumes on
-  its own is on the
-  [core roadmap](https://github.com/flexaccessdev/ezvpn/blob/main/docs/Roadmap.md).
+  On such a network, whether the tunnel is turned on there or the device moves
+  onto it while connected, the tunnel stands by: it withdraws its routes and
+  DNS, so the LAN works normally, keeps the QUIC session, and shows *Standby*
+  with the overlap as the reason. It routes again on its own once the device
+  leaves that network (see
+  [Network overlap standby](https://github.com/flexaccessdev/ezvpn/blob/main/docs/Apple-App.md#network-overlap-standby)).
 - ✅ Debug: while connected, the app shows the *applied* interface state —
   assigned addresses, tunnel routes, active bypass (excluded) routes, and on
   iOS, DNS settings — queried live from the tunnel process over the WireGuard-style

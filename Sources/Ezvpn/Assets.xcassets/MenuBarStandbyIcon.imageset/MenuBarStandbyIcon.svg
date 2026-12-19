@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Standby variant of MenuBarIcon.svg: the outline shield with pause bars in
+     place of the keyhole, for a tunnel that is on but routes nothing. -->
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="16.5" height="18" viewBox="190 160 644 704">
+  <path d="M 512.0 215.03999999999996 Q 658.432 215.03999999999996 778.24 256.0 L 778.24 512.0 Q 778.24 716.8 512.0 808.96 Q 245.76 716.8 245.76 512.0 L 245.76 256.0 Q 365.568 215.03999999999996 512.0 215.03999999999996 Z"
+        fill="none" stroke="black" stroke-width="51.2"
+        stroke-linejoin="round" stroke-linecap="round"/>
+  <rect x="440" y="400" width="51.2" height="214.4" rx="25.6" fill="black"/>
+  <rect x="532.8" y="400" width="51.2" height="214.4" rx="25.6" fill="black"/>
+</svg>

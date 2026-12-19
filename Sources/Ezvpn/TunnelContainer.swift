@@ -26,7 +26,11 @@ final class TunnelContainer: ObservableObject, Identifiable {
     /// Raw system connection status.
     @Published private(set) var status: NEVPNStatus
     @Published private(set) var connectedDate: Date?
-    @Published private(set) var runtimeInfo: TunnelRuntimeInfo?
+    @Published private(set) var runtimeInfo: TunnelRuntimeInfo? {
+        didSet {
+            if Self.standbyChanged(from: oldValue, to: runtimeInfo) { onStandbyChange?() }
+        }
+    }
     @Published var lastError: String?
 
     /// Set while this tunnel is queued behind another that must deactivate
@@ -48,6 +52,44 @@ final class TunnelContainer: ObservableObject, Identifiable {
 
     /// True between `startActivation` and the resulting connected/disconnected.
     var isAttemptingActivation = false
+
+    /// Called when the tunnel goes on or comes off standby as its runtime
+    /// configuration reports it: no status notification marks that change.
+    var onStandbyChange: (() -> Void)?
+
+    /// Refreshes `runtimeInfo` while the tunnel is reasserting (see
+    /// `pollWhileReasserting`).
+    private var reassertPoll: Task<Void, Never>?
+
+    /// Why the tunnel is on standby: the network overlap that has it withdraw
+    /// its routes until the device leaves that network. nil while it routes or
+    /// is down. The tunnel reports standby as reasserting, so the reason comes
+    /// from its runtime configuration.
+    var standbyReason: String? {
+        Self.standbyReason(status: status, runtimeInfo: runtimeInfo)
+    }
+
+    /// `standbyReason` for a given status and runtime report: only a
+    /// reasserting tunnel can be on standby, whatever an older report said.
+    static func standbyReason(status: NEVPNStatus, runtimeInfo: TunnelRuntimeInfo?) -> String? {
+        status == .reasserting ? runtimeInfo?.standbyReason : nil
+    }
+
+    /// Whether going from one runtime report to the next puts the tunnel on, or
+    /// takes it off, standby (a change of reason alone does not).
+    static func standbyChanged(from old: TunnelRuntimeInfo?, to new: TunnelRuntimeInfo?) -> Bool {
+        (old?.standbyReason != nil) != (new?.standbyReason != nil)
+    }
+
+    /// What `runtimeInfo` becomes after a runtime query: the decoded reply, or
+    /// for a failed query nothing, except while reasserting. Then the last report
+    /// stays: a session being replaced has no reply but keeps its settings
+    /// (standby included) applied, and a gap must not read as routing again.
+    static func runtimeInfo(
+        afterReply decoded: TunnelRuntimeInfo?, current: TunnelRuntimeInfo?, status: NEVPNStatus
+    ) -> TunnelRuntimeInfo? {
+        decoded ?? (status == .reasserting ? current : nil)
+    }
 
     /// The decoded non-secret profile (connection params + name), or nil if the
     /// manager's providerConfiguration is malformed.
@@ -147,11 +189,12 @@ final class TunnelContainer: ObservableObject, Identifiable {
         status = conn.status
         connectedDate = conn.connectedDate
 
-        if status == .connected {
+        if status == .connected || status == .reasserting {
             Task { await refreshRuntimeInfo() }
         } else {
             runtimeInfo = nil
         }
+        if status == .reasserting { pollWhileReasserting() }
 
         let wasActive = previous == .connecting || previous == .connected
             || previous == .reasserting || previous == .disconnecting
@@ -230,7 +273,7 @@ final class TunnelContainer: ObservableObject, Identifiable {
     /// tunnel is down or the message could not be delivered.
     private func sendTunnelQuery(_ byte: UInt8) async -> Data? {
         guard
-            status == .connected,
+            status == .connected || status == .reasserting,
             let session = manager.connection as? NETunnelProviderSession
         else { return nil }
         return await withCheckedContinuation { continuation in
@@ -244,16 +287,26 @@ final class TunnelContainer: ObservableObject, Identifiable {
         }
     }
 
+    /// Re-query the runtime configuration every few seconds while the tunnel is
+    /// reasserting. Standby and an in-place reconnect both show as reasserting,
+    /// and the status does not change when one turns into the other or the
+    /// overlap changes, so no status notification would tell the app.
+    private func pollWhileReasserting() {
+        guard reassertPoll == nil else { return }
+        reassertPoll = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, self.status == .reasserting else { break }
+                await self.refreshRuntimeInfo()
+            }
+            self?.reassertPoll = nil
+        }
+    }
+
     /// Ask the running tunnel for its applied network config (byte 0).
     func refreshRuntimeInfo() async {
-        guard
-            let reply = await sendTunnelQuery(0),
-            let decoded = TunnelSnapshotDecoder.runtimeInfo(from: reply)
-        else {
-            runtimeInfo = nil
-            return
-        }
-        runtimeInfo = decoded
+        let decoded = await sendTunnelQuery(0).flatMap(TunnelSnapshotDecoder.runtimeInfo(from:))
+        runtimeInfo = Self.runtimeInfo(afterReply: decoded, current: runtimeInfo, status: status)
     }
 
     /// Snapshot how the running tunnel currently reaches the server (byte 1):

@@ -1,4 +1,6 @@
+import AppKit
 import NetworkExtension
+import SwiftUI
 import TunnelCore
 import XCTest
 @testable import ezvpn
@@ -24,15 +26,29 @@ final class AppModelTests: XCTestCase {
     }
 
     func testMenuBarIconStateTracksEstablishedVPN() {
-        XCTAssertEqual(MenuBarIconState.resolve(statuses: []), .disconnected)
+        XCTAssertEqual(MenuBarIconState.resolve([]), .disconnected)
         XCTAssertEqual(
-            MenuBarIconState.resolve(statuses: [.invalid, .disconnected, .connecting]),
+            MenuBarIconState.resolve([
+                (.invalid, false), (.disconnected, false), (.connecting, false),
+            ]),
             .disconnected
         )
-        XCTAssertEqual(MenuBarIconState.resolve(statuses: [.connected]), .connected)
-        XCTAssertEqual(MenuBarIconState.resolve(statuses: [.reasserting]), .connected)
+        XCTAssertEqual(MenuBarIconState.resolve([(.connected, false)]), .connected)
+        XCTAssertEqual(MenuBarIconState.resolve([(.reasserting, false)]), .connected)
         XCTAssertEqual(
-            MenuBarIconState.resolve(statuses: [.disconnected, .connected]),
+            MenuBarIconState.resolve([(.disconnected, false), (.connected, false)]),
+            .connected
+        )
+    }
+
+    func testMenuBarIconStateShowsStandbyApartFromConnected() {
+        XCTAssertEqual(MenuBarIconState.resolve([(.reasserting, true)]), .standby)
+        XCTAssertEqual(
+            MenuBarIconState.resolve([(.reasserting, true), (.disconnected, false)]),
+            .standby
+        )
+        XCTAssertEqual(
+            MenuBarIconState.resolve([(.reasserting, true), (.connected, false)]),
             .connected
         )
     }
@@ -40,8 +56,89 @@ final class AppModelTests: XCTestCase {
     func testMenuBarIconStateProvidesAssetAndAccessibilityLabels() {
         XCTAssertEqual(MenuBarIconState.disconnected.imageName, "MenuBarIcon")
         XCTAssertEqual(MenuBarIconState.disconnected.accessibilityLabel, "ezvpn, disconnected")
+        XCTAssertEqual(MenuBarIconState.standby.imageName, "MenuBarStandbyIcon")
+        XCTAssertEqual(MenuBarIconState.standby.accessibilityLabel, "ezvpn, standby")
         XCTAssertEqual(MenuBarIconState.connected.imageName, "MenuBarConnectedIcon")
         XCTAssertEqual(MenuBarIconState.connected.accessibilityLabel, "ezvpn, connected")
+    }
+
+    func testMenuBarIconAssetsAreBundled() {
+        for state in [MenuBarIconState.disconnected, .standby, .connected] {
+            XCTAssertNotNil(NSImage(named: state.imageName), state.imageName)
+        }
+    }
+
+    func testStandbyReasonCountsOnlyWhileReasserting() {
+        let standby = runtimeInfo(standby: Self.overlap)
+        XCTAssertEqual(
+            TunnelContainer.standbyReason(status: .reasserting, runtimeInfo: standby),
+            Self.overlap)
+        // An in-place reconnect also reasserts, with no standby reported.
+        XCTAssertNil(TunnelContainer.standbyReason(
+            status: .reasserting, runtimeInfo: runtimeInfo(standby: nil)))
+        XCTAssertNil(TunnelContainer.standbyReason(status: .reasserting, runtimeInfo: nil))
+        // A report left over from standby means nothing once the status moved on.
+        for status: NEVPNStatus in [.connected, .connecting, .disconnecting, .disconnected] {
+            XCTAssertNil(
+                TunnelContainer.standbyReason(status: status, runtimeInfo: standby), "\(status)")
+        }
+    }
+
+    func testStandbyChangeIsOnAndOffNotTheReason() {
+        let routing = runtimeInfo(standby: nil)
+        let standby = runtimeInfo(standby: Self.overlap)
+        let otherStandby = runtimeInfo(
+            standby: "split-tunnel route 10.0.0.0/8 overlaps current network 10.1.0.0/16 on en0")
+
+        XCTAssertTrue(TunnelContainer.standbyChanged(from: routing, to: standby))
+        XCTAssertTrue(TunnelContainer.standbyChanged(from: standby, to: routing))
+        XCTAssertTrue(TunnelContainer.standbyChanged(from: nil, to: standby))
+        XCTAssertTrue(TunnelContainer.standbyChanged(from: standby, to: nil))
+        XCTAssertFalse(TunnelContainer.standbyChanged(from: standby, to: otherStandby))
+        XCTAssertFalse(TunnelContainer.standbyChanged(from: routing, to: nil))
+        XCTAssertFalse(TunnelContainer.standbyChanged(from: nil, to: nil))
+    }
+
+    func testFailedRuntimeQueryKeepsLastReportOnlyWhileReasserting() {
+        let standby = runtimeInfo(standby: Self.overlap)
+        let routing = runtimeInfo(standby: nil)
+
+        // A reply always wins.
+        XCTAssertEqual(
+            TunnelContainer.runtimeInfo(afterReply: routing, current: standby, status: .reasserting),
+            routing)
+        XCTAssertEqual(
+            TunnelContainer.runtimeInfo(afterReply: standby, current: nil, status: .reasserting),
+            standby)
+        // No reply while reasserting (a session being replaced): keep standby.
+        XCTAssertEqual(
+            TunnelContainer.runtimeInfo(afterReply: nil, current: standby, status: .reasserting),
+            standby)
+        // No reply in any other state: nothing is known.
+        XCTAssertNil(
+            TunnelContainer.runtimeInfo(afterReply: nil, current: routing, status: .connected))
+        XCTAssertNil(
+            TunnelContainer.runtimeInfo(afterReply: nil, current: standby, status: .disconnected))
+    }
+
+    func testStandbyIndicatorIsYellowApartFromReconnectingOrange() {
+        XCTAssertEqual(
+            TunnelContainer.indicatorColor(status: .reasserting, standingBy: true), .yellow)
+        XCTAssertEqual(
+            TunnelContainer.indicatorColor(status: .reasserting, standingBy: false), .orange)
+        XCTAssertEqual(
+            TunnelContainer.indicatorColor(status: .connecting, standingBy: false), .orange)
+        XCTAssertEqual(
+            TunnelContainer.indicatorColor(status: .connected, standingBy: false), .green)
+    }
+
+    func testContainerIsNotOnStandbyWhileDown() throws {
+        // A fresh container reads its status from an unsaved manager (not
+        // reasserting), so it never reports standby.
+        let container = try XCTUnwrap(TunnelContainer(manager: makeManager(
+            configuration: [ProviderConfigKey.profileID: UUID().uuidString])))
+        XCTAssertNotEqual(container.status, .reasserting)
+        XCTAssertNil(container.standbyReason)
     }
 
     func testManagerErrorsHaveUserFacingDescriptions() {
@@ -195,6 +292,17 @@ final class AppModelTests: XCTestCase {
 
         XCTAssertTrue(container.manager === replacement)
         XCTAssertEqual(container.name, "Original")
+    }
+
+    private static let overlap =
+        "split-tunnel route 10.22.32.0/20 overlaps current network 10.22.32.0/20 on en0"
+
+    private func runtimeInfo(standby: String?) -> TunnelRuntimeInfo {
+        TunnelRuntimeInfo(
+            assignedIP: "10.131.0.2", assignedIP6: nil, mtu: 1280,
+            includedRoutes: standby == nil ? ["10.22.32.0/20"] : [], includedRoutes6: [],
+            bypassRoutes: [], bypassRoutes6: [], dnsServers: [], dnsMatchDomains: [],
+            standbyReason: standby)
     }
 
     private func makeManager(

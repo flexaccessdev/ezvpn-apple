@@ -11,6 +11,9 @@ struct TunnelRuntimeInfo: Equatable {
     let bypassRoutes6: [String]
     let dnsServers: [String]
     let dnsMatchDomains: [String]
+    /// Why the tunnel stands by (the network overlap), or nil while it
+    /// routes. On standby the routes above are empty.
+    let standbyReason: String?
 }
 
 /// One live iroh path from the app extension to the server.
@@ -57,7 +60,8 @@ enum TunnelSnapshotDecoder {
             bypassRoutes: object["bypass_routes"] as? [String] ?? [],
             bypassRoutes6: object["bypass_routes6"] as? [String] ?? [],
             dnsServers: object["dns_servers"] as? [String] ?? [],
-            dnsMatchDomains: object["dns_match_domains"] as? [String] ?? []
+            dnsMatchDomains: object["dns_match_domains"] as? [String] ?? [],
+            standbyReason: object["standby"] as? String
         )
     }
 
