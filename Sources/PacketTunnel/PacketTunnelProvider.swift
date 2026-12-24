@@ -357,11 +357,11 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         // making tunnel DNS the only reliable conditional-forwarding path.
         if !dnsServers.isEmpty {
             let dns = NEDNSSettings(servers: dnsServers)
-            if !dnsMatchDomains.isEmpty {
-                dns.matchDomains = dnsMatchDomains
-                // Route-only: match domains must not double as search suffixes.
-                dns.matchDomainsNoSearch = true
-            }
+            // The empty string matches every name. Left unset, a split tunnel's
+            // servers would get no queries at all.
+            dns.matchDomains = dnsMatchDomains.isEmpty ? [""] : dnsMatchDomains
+            // Route-only: match domains must not double as search suffixes.
+            dns.matchDomainsNoSearch = true
             settings.dnsSettings = dns
             // A server no tunnel route covers is answered (or not) by the
             // underlying network — usually a misconfiguration for a private
@@ -557,7 +557,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         #if os(iOS)
         if let dns = settings.dnsSettings {
             runtime["dns_servers"] = dns.servers
-            runtime["dns_match_domains"] = dns.matchDomains ?? []
+            runtime["dns_match_domains"] = dns.matchDomains?.filter { !$0.isEmpty } ?? []
         }
         #endif
         if let standby { runtime["standby"] = standby }
