@@ -391,10 +391,11 @@ final class TunnelContainer: ObservableObject, Identifiable {
     }
 
     /// Snapshot how the running tunnel currently reaches the server (byte 1):
-    /// all discovered iroh paths, empty while none are established.
+    /// all discovered iroh paths, empty while none are established or the
+    /// session is suspended.
     func queryConnPaths() async -> TunnelConnectionSnapshot {
         guard let reply = await sendTunnelQuery(1) else {
-            return TunnelConnectionSnapshot(paths: [], customRelays: [])
+            return .empty
         }
         return TunnelSnapshotDecoder.connectionSnapshot(from: reply)
     }

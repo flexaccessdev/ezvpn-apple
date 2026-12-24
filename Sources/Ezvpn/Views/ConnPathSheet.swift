@@ -16,12 +16,17 @@ struct ConnPathSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var paths: [TunnelConnectionPath] = []
     @State private var customRelays: [TunnelCustomRelay] = []
+    @State private var suspended = false
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    if paths.isEmpty {
+                    if suspended {
+                        Text("Idle. The connection is closed to save power while nothing uses the tunnel, and opens again on its own when something does.")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    } else if paths.isEmpty {
                         Text("No path yet — still establishing. Close this and try again in a moment.")
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -81,6 +86,7 @@ struct ConnPathSheet: View {
         let snapshot = await query()
         paths = snapshot.paths
         customRelays = snapshot.customRelays
+        suspended = snapshot.suspended
     }
 
     private func relayStatus(_ relay: TunnelCustomRelay) -> String {

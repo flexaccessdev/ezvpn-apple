@@ -89,6 +89,14 @@ final class TunnelSnapshotDecoderTests: XCTestCase {
         ])
         XCTAssertEqual(snapshot.customRelays.map(\.working), [true, false, nil])
         XCTAssertEqual(snapshot.customRelays[1].error, "connection refused")
+        XCTAssertFalse(snapshot.suspended)
+    }
+
+    func testSuspendedSessionHasNoPaths() {
+        let reply = Data(#"{"paths":[], "custom_relays":[], "suspended":true}"#.utf8)
+        let snapshot = TunnelSnapshotDecoder.connectionSnapshot(from: reply)
+        XCTAssertTrue(snapshot.suspended)
+        XCTAssertTrue(snapshot.paths.isEmpty)
     }
 
     func testConnectionPathsReturnEmptyForMalformedReplies() {
@@ -96,6 +104,7 @@ final class TunnelSnapshotDecoderTests: XCTestCase {
             let snapshot = TunnelSnapshotDecoder.connectionSnapshot(from: Data(reply.utf8))
             XCTAssertTrue(snapshot.paths.isEmpty)
             XCTAssertTrue(snapshot.customRelays.isEmpty)
+            XCTAssertFalse(snapshot.suspended)
         }
     }
 }

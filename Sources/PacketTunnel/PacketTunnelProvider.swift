@@ -69,8 +69,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// Why the tunnel is on standby (the overlap), or nil while it routes. On
     /// standby the interface keeps its addresses but no routes or DNS, so the
-    /// local network works normally, and the session stays up; the routes come
-    /// back once no route overlaps. Accessed on `workQueue` only.
+    /// local network works normally, and the session is kept (on iOS suspended,
+    /// see `suspendSoon`); the routes come back once no route overlaps.
+    /// Accessed on `workQueue` only.
     private var standbyReason: String?
 
     /// The library is reconnecting a lost session in place
@@ -209,6 +210,12 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
             configDict["relay_quic_addr_discovery"] =
                 conf[ProviderConfigKey.relayQuicAddrDiscovery] as? Bool ?? true
         }
+        #if os(iOS)
+        // An open session is never quiet: keepalives of its paths and of the
+        // relay wake the radio every few seconds. While nothing uses the
+        // tunnel the core closes it, and opens it again on the next packet.
+        configDict["suspend_when_idle"] = true
+        #endif
         guard
             let configData = try? JSONSerialization.data(withJSONObject: configDict),
             let configStr = String(data: configData, encoding: .utf8)
@@ -439,6 +446,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         os_log("tunnel running on fd %d", log: log, type: .info, fd)
         if let conflict {
             os_log("standing by: %{public}@", log: log, type: .error, conflict)
+            suspendSoon()
         }
         // Its first update re-checks the network, which may have changed since
         // the check above.
@@ -657,7 +665,7 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     /// standby while the network's subnet overlaps a split-tunnel route (runs on
     /// `workQueue`): routing a subnet the device is on into the tunnel cuts off
     /// its hosts, the gateway carrying the tunnel's own traffic included.
-    /// Standby withdraws the routes but keeps the session, and the routes come
+    /// Standby withdraws the routes but not the tunnel, and the routes come
     /// back once no route overlaps. Checked on every update, since a network's
     /// addresses can arrive after the network itself, and also while
     /// `reconnectAfresh` is replacing the handle, since the old settings stay
@@ -685,9 +693,30 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
                 return
             }
             appliedSettings = target
+            if conflict != nil { suspendSoon() }
         }
         updateReasserting()
     }
+
+    /// Tell the core that nobody is waiting for the tunnel, so that it suspends
+    /// the session within seconds instead of after its idle time. The next
+    /// packet into the tunnel resumes it. Without effect on macOS, whose
+    /// sessions are not suspended. Runs on `workQueue`.
+    private func suspendSoon() {
+        if let handle { ezvpn_suspend(handle) }
+    }
+
+    #if os(iOS)
+    /// The device is going to sleep. The core closes an unused session at once
+    /// on the hint, but needs a moment to tell the server; one still in use is
+    /// left alone, and if the sleep cuts it off, the server keeps its address.
+    override func sleep(completionHandler: @escaping () -> Void) {
+        workQueue.async { [self] in
+            suspendSoon()
+            workQueue.asyncAfter(deadline: .now() + 1, execute: completionHandler)
+        }
+    }
+    #endif
 
     /// The overlap between the running profile's split-tunnel routes and the
     /// networks the device is on now, if any. Only the families the session has
