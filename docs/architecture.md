@@ -28,10 +28,11 @@ The extension has no timers of its own: it reacts to network path updates and
 to the system. An open session is another matter, since its keepalives wake the
 radio every few seconds whether or not anything uses the tunnel. On iOS the
 extension therefore sets `suspend_when_idle`: the core closes the session after
-2 min without traffic and opens it again on the next packet, while the system
-keeps showing the tunnel as connected. `ezvpn_suspend` shortens the 2 min to 5 s;
-the extension calls it when the device goes to sleep (`sleep(completionHandler:)`)
-and when the tunnel stands by over a network overlap. See
+2 min without traffic and opens it again on the next packet the device sends
+into the tunnel, while the system keeps showing the tunnel as connected.
+`ezvpn_suspend` shortens the 2 min to 5 s; the extension calls it when the
+device goes to sleep (`sleep(completionHandler:)`) and when the tunnel stands by
+over a network overlap. See
 [Idle suspend](https://github.com/flexaccessdev/ezvpn/blob/main/docs/Apple-App.md#idle-suspend-ios)
 in the core's docs. macOS keeps its session open.
 
