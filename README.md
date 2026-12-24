@@ -79,10 +79,16 @@ The Apple Network Extension owns the `utun` interface, routing, and IP/MTU confi
   the LAN, including the gateway carrying the tunnel's own underlay traffic.
   On such a network, whether the tunnel is turned on there or the device moves
   onto it while connected, the tunnel stands by: it withdraws its routes and
-  DNS, so the LAN works normally, keeps the QUIC session, and shows *Standby*
-  with the overlap as the reason. It routes again on its own once the device
+  DNS, so the LAN works normally, and shows *Standby* with the overlap as the
+  reason. It routes again on its own once the device
   leaves that network (see
   [Network overlap standby](https://github.com/flexaccessdev/ezvpn/blob/main/docs/Apple-App.md#network-overlap-standby)).
+- ✅ Saves power on iOS: while nothing uses the tunnel, or it stands by, its
+  connection is closed, so nothing wakes the radio, and the next packet the
+  device sends into the tunnel opens it again. The system keeps showing the
+  tunnel as connected, but until then nothing from the server's side gets
+  through, so an app that only waits for a message does not receive it (see
+  [Power use on iOS](docs/architecture.md#power-use-on-ios)).
 - ✅ Debug: while connected, the app shows the *applied* interface state —
   assigned addresses, tunnel routes, active bypass (excluded) routes, and on
   iOS, DNS settings — queried live from the tunnel process over the WireGuard-style

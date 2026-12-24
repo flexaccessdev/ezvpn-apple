@@ -41,6 +41,11 @@ struct TunnelCustomRelay: Identifiable {
 struct TunnelConnectionSnapshot {
     let paths: [TunnelConnectionPath]
     let customRelays: [TunnelCustomRelay]
+    /// The session is closed while nothing uses the tunnel (iOS), so there is
+    /// no path; the next packet opens it again.
+    let suspended: Bool
+
+    static let empty = TunnelConnectionSnapshot(paths: [], customRelays: [], suspended: false)
 }
 
 /// Pure decoder for the app-message replies sent by PacketTunnelProvider.
@@ -68,7 +73,7 @@ enum TunnelSnapshotDecoder {
     static func connectionSnapshot(from data: Data) -> TunnelConnectionSnapshot {
         guard
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-        else { return TunnelConnectionSnapshot(paths: [], customRelays: []) }
+        else { return .empty }
 
         let paths: [TunnelConnectionPath] =
             (object["paths"] as? [[String: Any]] ?? []).compactMap { entry in
@@ -88,6 +93,7 @@ enum TunnelSnapshotDecoder {
                 error: entry["error"] as? String
             )
         }
-        return TunnelConnectionSnapshot(paths: paths, customRelays: relays)
+        return TunnelConnectionSnapshot(
+            paths: paths, customRelays: relays, suspended: object["suspended"] as? Bool ?? false)
     }
 }
