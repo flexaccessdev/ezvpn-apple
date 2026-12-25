@@ -83,7 +83,6 @@ plaintext **Actions variables** (Settings › Secrets and variables › Actions 
 |---|---|---|
 | `DEVELOPER_ID_CERT_P12` | base64 of your "Developer ID Application" cert, **exported with its private key** | Keychain Access → export the identity as `.p12`, then `base64 -i DeveloperID.p12 \| pbcopy` |
 | `DEVELOPER_ID_CERT_PASSWORD` | the password you set on that `.p12` export | (as typed during export) |
-| `KEYCHAIN_PASSWORD` | any random string; used only for the throwaway CI keychain | `openssl rand -base64 24` |
 | `ASC_API_KEY_P8` | base64 of the App Store Connect API key (`AuthKey_XXXX.p8`) | `base64 -i AuthKey_XXXX.p8 \| pbcopy` |
 | `ASC_API_KEY_ID` | the key ID (the `XXXX` in the filename) | from App Store Connect |
 | `ASC_API_ISSUER_ID` | the API key issuer UUID | App Store Connect › Users and Access › Integrations |
